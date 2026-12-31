@@ -3,11 +3,12 @@ import { init, store, mutate, exportBackup, save } from './store.js';
 import { appDay, calDate, weekday, weekStart } from './time.js';
 import { btn, h, icon } from './ui.js';
 import * as today from './today.js';
+import * as planner from './planner.js';
 import * as focus from './focus.js';
 import * as review from './review.js';
 import * as manage from './manage.js';
 
-const TABS = { today: ['اليوم', today.view], focus: ['التركيز', focus.view], review: ['المراجعة', review.view], settings: ['الإعدادات', manage.view] };
+const TABS = { today: ['اليوم', today.view], calendar: ['التقويم', planner.view], focus: ['التركيز', focus.view], review: ['المحاسبة', review.view], settings: ['المزيد', manage.view] };
 const main = document.getElementById('main'), nav = document.getElementById('nav'), banners = document.getElementById('banners');
 let tab = 'today', shownKey = '', update = null, seenCal = calDate(Date.now());
 
@@ -22,12 +23,12 @@ function render() {
   document.querySelector('meta[name=theme-color]').content = s.settings.theme === 'dark' ? '#0f172a' : '#f1f5f9';
   const act = document.activeElement, key = act?.dataset?.k, typed = act?.tagName === 'INPUT' ? act.value : null, y = window.scrollY;
   main.replaceChildren(TABS[tab][1]());
-  const place = tab + manage.where() + today.where();
+  const place = tab + manage.where() + store.s.welcomed;
   window.scrollTo(0, place === shownKey ? y : 0); shownKey = place;
   const back = key && main.querySelector(`[data-k="${CSS.escape(key)}"]`);
   if (back) { if (typed !== null && back.dataset.keep) back.value = typed; back.focus({ preventScroll: true }); }
   const dueReview = weekday(store.today) === 5 && !s.reviews[weekStart(store.today)];
-  nav.replaceChildren(...Object.entries(TABS).map(([k, [label]]) => h('button', { type: 'button', 'aria-current': k === tab ? 'page' : undefined, onclick: () => { manage.home(); go(k); } },
+  nav.replaceChildren(...Object.entries(TABS).map(([k, [label]]) => h('button', { type: 'button', 'aria-current': k === tab ? 'page' : undefined, onclick: () => { manage.home(); if (k === 'calendar') planner.follow(); go(k); } },
     icon(k), h('span', null, label), k === 'review' && dueReview && h('i', { class: 'dot', role: 'img', 'aria-label': 'مراجعة الجمعة جاهزة' }), k === 'focus' && s.focus.current && h('i', { class: 'dot', role: 'img', 'aria-label': 'فيه جلسة شغّالة' }))));
   drawBanners();
   tickNodes();
@@ -45,7 +46,7 @@ const tickNodes = () => document.querySelectorAll('[data-tick]').forEach(n => n.
 function tick() {
   const now = Date.now();
   if (focus.advance(now)) return;
-  if (appDay(now, store.s.settings.offsets) !== store.today || calDate(now) !== seenCal) { seenCal = calDate(now); today.follow(); mutate(() => {}); }
+  if (appDay(now, store.s.settings.offsets) !== store.today || calDate(now) !== seenCal) { seenCal = calDate(now); planner.follow(); mutate(() => {}); }
   tickNodes();
 }
 

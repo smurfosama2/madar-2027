@@ -16,11 +16,13 @@ export const instant = (d, min) => utc(d) - TZ * 36e5 + min * 6e4;
 export const hhmm = m => { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
 export const parseHM = s => { const m = /^(\d\d):(\d\d)/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
 export const fmtTime = m => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60); return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'ص' : 'م'}`; };
+export const fmtRange = (a, b) => { const x = fmtTime(a), y = fmtTime(b); return `${x.at(-1) === y.at(-1) ? x.slice(0, -2) : x} – ${y}`; };
 export const fmtDur = m => { const h = Math.floor(m / 60), r = m % 60; return [h && `${h} س`, (r || !h) && `${r} د`].filter(Boolean).join(' و'); };
 
 const fmt = o => { const f = new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', ...o }); return d => f.format(utc(d)); };
 export const fmtDay = fmt({ weekday: 'long' });
 export const fmtGreg = fmt({ day: 'numeric', month: 'long', year: 'numeric' });
+export const fmtMonth = fmt({ month: 'long', year: 'numeric' });
 export const fmtShort = fmt({ day: 'numeric', month: 'short' });
 const hijriF = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const hijriN = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', month: 'numeric' });

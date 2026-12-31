@@ -6,6 +6,7 @@ import * as C from '../js/core.js';
 import * as S from '../js/schedule.js';
 import * as T from '../js/time.js';
 import * as cfg from '../js/config.js';
+import { makeIcs } from '../js/reminders.js';
 
 const at = (d, hm) => T.instant(d, T.parseHM(hm));
 const root = new URL('../', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8');
@@ -270,4 +271,28 @@ test('الملفات الثابتة: الاسم والنسخة والكاش وا
   for (const k of [cfg.KEY, cfg.CORRUPT_KEY, cfg.PRE_MIGRATE_KEY]) assert.ok(k.startsWith('madar2027'));
   for (const dir of ['js', 'css', 'fonts', 'icons']) for (const f of readdirSync(new URL(dir, root))) if (!f.endsWith('.txt')) assert.ok(sw.includes(`'${dir}/${f}'`), `${f} مو في كاش sw.js`);
   for (const f of readdirSync(new URL('js', root))) assert.ok(!/innerHTML|insertAdjacentHTML|https?:\/\/(?!www\.w3\.org)/.test(read('js/' + f)), f);
+});
+
+test('المحاسبة: السبب ينحفظ مع اليوم، ويختفي لو سويتها، وينعد في الأسبوع', () => {
+  const s = fresh(), a = add(s, { title: 'موعد', timing: { start: 540 } }), now = at(start, '20:00'), day = s.days[start];
+  add(s, { title: 'لسه ما جا', timing: { start: 1260 } });
+  assert.deepEqual(C.duties(s, start, now).filter(x => x.kind === 'item').map(x => x.title), ['موعد']);
+  C.setWhy(day, 'd1', 'عادة d1', 'نسيت'); C.setWhy(day, a.id + '@once', 'موعد', 'نسيت'); C.setWhy(day, 'd2', 'عادة d2', 'تعبان');
+  assert.deepEqual(C.whyWeek(s, start, now).map(x => [x.reason, x.n]), [['نسيت', 2], ['تعبان', 1]]);
+  C.toggleHabit(day, 'd1'); assert.equal(C.whyWeek(s, start, now)[0].n, 1);
+  C.rollover(s, at('2027-01-04', '09:00')); assert.equal(s.days[start].why.d2.r, 'تعبان');
+  assert.equal(C.parseImport(C.exportText(s, now)).state.days[start].why.d2.r, 'تعبان');
+  s.days[start].why.d2 = 'x'; assert.throws(() => C.validate(s), /الأيام/);
+});
+
+test('ملف التذكيرات: وقت صحيح وتنبيه، وما يكرر، ويحترم الإجازة', () => {
+  const s = fresh(), now = at(start, '08:00');
+  add(s, { title: 'محاضرة، قاعة', type: 'lecture', timing: { start: 600 }, dur: 60, repeat: 'daily', from: start });
+  s.schedule.holidays.push({ id: 'h', title: 'إجازة', start: '2027-01-05', end: '2027-01-06' });
+  s.habits[0].remind = '07:00'; s.settings.remind = { before: 30, review: true, days: 14 };
+  const { count, text } = makeIcs(s, now), flat = text.replace(/\r\n /g, '');
+  assert.equal(count, 12 + 1 + 1); assert.match(flat, /DTSTART:20270103T070000Z\r\nDTEND:20270103T080000Z\r\nSUMMARY:محاضرة، قاعة/); assert.match(flat, /TRIGGER:-PT30M/);
+  assert.match(flat, /DTSTART:20270104T040000Z[\s\S]*?RRULE:FREQ=DAILY;UNTIL=20270116T205900Z/); assert.match(flat, /DTSTART:20270108T140000Z/); assert.ok(!flat.includes('DTSTART:20270105T07'));
+  const ids = flat.match(/UID:.*/g); assert.equal(new Set(ids).size, ids.length); assert.ok(text.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
+  assert.equal(makeIcs({ ...s, settings: { ...s.settings, remind: { before: -1, review: false, days: 14 } } }, now).count, 1);
 });

@@ -2,11 +2,12 @@
 import { APP_NAME, VERSION } from './config.js';
 import { addGoal, addHabit, behind, editGoal, editHabit, FIELDS, goalProgress, isName, newState, parseImport, removeItem, renameLabel, reorder, STATUS, summary, uid } from './core.js';
 import { copySemester, TYPES } from './schedule.js';
-import { exportBackup, mutate, replaceState, store } from './store.js';
+import { makeIcs, prefs } from './reminders.js';
+import { download, exportBackup, mutate, replaceState, store } from './store.js';
 import { addDays, calDate, fmtGreg, fmtShort, fmtTime, prayerTimes, PRAYERS } from './time.js';
 import { askReason, btn, card, chips, confirmSheet, field, h, icon, iconBtn, input, select, sheet, toast } from './ui.js';
 
-let sub = '';
+let sub = '', adv = false;
 export const home = () => { sub = ''; };
 export const where = () => sub;
 const open = p => { sub = p; store.render(); };
@@ -15,25 +16,27 @@ const err = () => h('p', { class: 'error', role: 'alert' });
 const day = d => d ? fmtGreg(d) : '—';
 const reasonField = () => { const i = input('text', ''); return [i, field('سبب التغيير (اختياري)', i)]; };
 
-const PAGES = { habits: ['العادات', habitsPage], goals: ['الأهداف', goalsPage], lists: ['المحاور والوسوم', listsPage], sched: ['إعداد جدولي', schedPage] };
+const PAGES = { remind: ['التذكيرات', remindPage], habits: ['العادات', habitsPage], goals: ['الأهداف', goalsPage], lists: ['المحاور والوسوم', listsPage], sched: ['الفصول والإجازات', schedPage] };
 export function view() {
-  if (PAGES[sub]) return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('prev', 'رجوع للإعدادات', () => open('')), h('h1', null, PAGES[sub][0])), PAGES[sub][1]());
+  if (PAGES[sub]) return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('prev', 'رجوع', () => open('')), h('h1', null, PAGES[sub][0])), PAGES[sub][1]());
   const { s } = store, set = s.settings;
   const link = (p, sub) => h('button', { type: 'button', class: 'link-row', onclick: () => open(p) }, h('span', null, h('b', null, PAGES[p][0]), h('small', null, sub)), h('span', { 'aria-hidden': 'true' }, '‹'));
   const times = prayerTimes(calDate(Date.now()), set.offsets);
   const th = input('number', set.threshold, { min: 1, max: 100, inputmode: 'numeric', onchange: e => { const v = Math.round(num(e.target.value) ?? 0); if (v < 1 || v > 100) { e.target.value = set.threshold; return toast('اكتب رقم من 1 إلى 100'); } mutate(s => { s.settings.threshold = v; }); } });
-  return h('div', { class: 'page' }, h('h1', null, 'الإعدادات'),
-    h('section', { class: 'card flush' }, link('habits', `${s.habits.filter(x => x.status === 'active').length} شغّالة`), link('goals', `${s.goals.filter(x => x.status === 'active').length} شغّالة`), link('lists', 'محاور أهدافك ووسوم التركيز'), link('sched', 'الفصول، الإجازات، القوالب')),
-    card('المظهر واليوم', chips('المظهر', [['dark', 'داكن'], ['light', 'فاتح']], set.theme, v => mutate(s => { s.settings.theme = v; })),
-      field('نسبة نجاح اليوم %', th, 'اليوم ينحسب ناجح لو وصلتها. التغيير من اليوم وطالع.')),
-    card('المواقيت في جدة', h('p', { class: 'hint' }, 'لو مسجدك يختلف، عدّل بالدقايق (30 بالكثير).'),
+  const backup = card('النسخ الاحتياطي', h('p', null, 'آخر نسخة: ', h('b', null, set.lastBackup ? day(set.lastBackup) : 'ما فيه للحين')), h('p', { class: 'hint' }, 'بياناتك في هذا الجهاز بس. احفظ الملف في مكان خاص فيك.'),
+      h('div', { class: 'stack' }, btn('صدّر نسخة', exportBackup, 'primary'), btn('استورد نسخة', importFlow), btn('امسح كل شي', resetFlow, 'danger')));
+  return h('div', { class: 'page' }, h('h1', null, 'المزيد'),
+    h('section', { class: 'card flush' }, link('habits', `${s.habits.filter(x => x.status === 'active').length} شغّالة`), link('goals', `${s.goals.filter(x => x.status === 'active').length} شغّالة`), link('remind', 'تنبيهات من تقويم جوالك'), link('lists', 'محاور أهدافك ووسوم التركيز'), link('sched', 'الفصول، الإجازات، القوالب')),
+    card('المظهر', chips('المظهر', [['dark', 'داكن'], ['light', 'فاتح']], set.theme, v => mutate(s => { s.settings.theme = v; }))),
+    backup,
+    h('details', { class: 'card', open: adv, ontoggle: e => { adv = e.target.open; } }, h('summary', null, h('h2', null, 'مواقيت الصلاة ونسبة النجاح')),
+      field('نسبة نجاح اليوم %', th, 'اليوم ينحسب ناجح لو وصلتها. التغيير من اليوم وطالع.'),
+      h('h3', null, 'المواقيت في جدة'), h('p', { class: 'hint' }, 'لو مسجدك يختلف، عدّل بالدقايق (30 بالكثير).'),
       Object.keys(PRAYERS).map(k => {
         const by = n => mutate(s => { const o = s.settings.offsets; o[k] = Math.max(-30, Math.min(30, o[k] + n)); });
         return h('div', { class: 'line' }, h('span', null, PRAYERS[k] + ' ', h('b', null, fmtTime(times[k]))),
           h('span', { class: 'stepper' }, iconBtn('minus', `قدّم ${PRAYERS[k]} دقيقة`, () => by(-1), { 'data-k': k + '-' }), h('b', { dir: 'ltr' }, (set.offsets[k] > 0 ? '+' : '') + set.offsets[k]), iconBtn('plus', `أخّر ${PRAYERS[k]} دقيقة`, () => by(1), { 'data-k': k + '+' })));
       })),
-    card('النسخ الاحتياطي', h('p', null, 'آخر نسخة: ', h('b', null, set.lastBackup ? day(set.lastBackup) : 'ما فيه للحين')), h('p', { class: 'hint' }, 'بياناتك في هذا الجهاز بس. احفظ الملف في مكان خاص فيك.'),
-      h('div', { class: 'stack' }, btn('صدّر نسخة', exportBackup, 'primary'), btn('استورد نسخة', importFlow), btn('امسح كل شي', resetFlow, 'danger'))),
     h('p', { class: 'hint center' }, `${APP_NAME} — نسخة ${VERSION}`));
 }
 
@@ -75,17 +78,35 @@ async function remove(kind, item, close) {
 }
 const order = (kind, item, same) => [iconBtn('up', `ارفع ${item.title}`, () => mutate(s => reorder(s, kind, item.id, -1, same, Date.now())), { 'data-k': 'up' + item.id }), iconBtn('down', `نزّل ${item.title}`, () => mutate(s => reorder(s, kind, item.id, 1, same, Date.now())), { 'data-k': 'dn' + item.id })];
 
+const tools = (kind, x, same, close) => h('div', { class: 'row wrap' }, x.status === 'active' && order(kind, x, same),
+  x.status === 'active' ? btn('وقّف مؤقتًا', () => { close(); setStatus(kind, x, 'paused'); }, 'small') : btn('رجّع التشغيل', () => { close(); setStatus(kind, x, 'active'); }, 'small primary'),
+  x.status !== 'archived' && btn('أرشف', () => { close(); setStatus(kind, x, 'archived'); }, 'small'));
+
+// ===== التذكيرات =====
+function remindPage() {
+  const p = prefs(store.s), set = patch => mutate(s => { s.settings.remind = { ...prefs(s), ...patch }; }), habits = store.s.habits.filter(x => x.status === 'active' && x.kind === 'daily');
+  const send = async () => {
+    const { count, text } = makeIcs(store.s, Date.now()), name = 'madar-reminders.ics';
+    if (!count) return toast('ما فيه شي نذكّرك فيه. أضف وقت لعادة أو عنصر في التقويم');
+    const f = new File([text], name, { type: 'text/calendar' });
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    download(name, text, 'text/calendar');
+  };
+  return [h('p', { class: 'hint' }, 'التنبيه يطلع من تقويم جوالك، فيوصلك حتى والتطبيق مقفل.'),
+    card('مواعيدك ومحاضراتك', chips('التنبيه قبل الموعد', [[-1, 'بدون'], [0, 'وقتها'], [10, 'قبل 10 د'], [30, 'قبل 30 د'], [60, 'قبل ساعة']], p.before, v => set({ before: v }))),
+    card('عاداتك', habits.length ? habits.map(x => field(x.title, input('time', x.remind, { onchange: e => mutate(s => editHabit(s, s.habits.find(y => y.id === x.id), { remind: e.target.value }, '', Date.now())) }))) : h('p', { class: 'empty' }, 'ما فيه عادات يومية شغّالة.'), habits.length > 0 && h('p', { class: 'hint' }, 'خلّ الوقت فاضي لو ما تبغى تذكير.')),
+    card('مراجعة الجمعة الساعة 5 العصر', chips('مراجعة الجمعة', [[true, 'ذكّرني'], [false, 'لا']], p.review, v => set({ review: v }))),
+    card('المدة', chips('مدة التذكيرات', [[14, 'أسبوعين'], [30, 'شهر'], [90, '3 شهور']], p.days, v => set({ days: v }))),
+    btn('أضفها لتقويم جوالي', send, 'primary wide'),
+    card('مهم', h('p', null, 'وأنت تضيفها، اختر تقويم جديد وسمّه «مدار». لو تغيّر جدولك، احذف تقويم «مدار» وأضفها من جديد، عشان ما تتكرر التنبيهات.'))];
+}
+
 // ===== العادات =====
 function habitsPage() {
   const list = store.s.habits, sec = (title, items, empty) => (items.length || empty) && card(title, items.length ? items : h('p', { class: 'empty' }, empty));
-  const row = x => h('div', { class: 'item' }, h('div', { class: 'item-main' }, h('b', null, x.title), h('small', null, 'الصغيرة: ' + (x.min || '—') + (x.kind === 'weekly' ? ` · ${x.max > x.target ? `${x.target}–${x.max}` : x.target} بالأسبوع` : ''))),
-    h('div', { class: 'row wrap' },
-      x.status === 'active' && order('habit', x, y => y.status === 'active' && y.kind === x.kind),
-      btn('تعديل', () => habitForm(x), 'small'),
-      x.status === 'active' ? btn('وقّف', () => setStatus('habit', x, 'paused'), 'small') : btn('رجّعها', () => setStatus('habit', x, 'active'), 'small primary'),
-      x.status !== 'archived' && btn('أرشف', () => setStatus('habit', x, 'archived'), 'small')));
+  const row = x => h('button', { type: 'button', class: 'link-row', onclick: () => habitForm(x) }, h('span', null, h('b', null, x.title), h('small', null, [x.kind === 'weekly' && `${x.max > x.target ? `${x.target}–${x.max}` : x.target} بالأسبوع`, x.min && 'في الضغط: ' + x.min].filter(Boolean).join(' · '))), h('span', { 'aria-hidden': 'true' }, '‹'));
   const by = f => list.filter(f).map(row);
-  return [h('p', { class: 'hint' }, 'أي تغيير يمشي من اليوم وطالع، والأيام السابقة تبقى زي ما هي.'),
+  return [h('p', { class: 'hint' }, 'اضغط على العادة عشان تعدّلها أو توقفها.'),
     btn('أضف عادة', () => habitForm(), 'primary wide'),
     sec('اليومية', by(x => x.status === 'active' && x.kind === 'daily'), 'ما فيه عادات يومية شغّالة.'),
     sec('الأسبوعية', by(x => x.status === 'active' && x.kind === 'weekly'), 'ما فيه عادات أسبوعية شغّالة.'),
@@ -105,7 +126,7 @@ export function habitForm(x) {
       const f = { title: title.value.trim(), min: min.value.trim(), kind, target: t, max: m };
       mutate(s => x ? editHabit(s, s.habits.find(y => y.id === x.id), f, reason.value.trim(), Date.now()) : addHabit(s, f, Date.now()));
       close();
-    } }, field('العادة', title), field('النسخة الصغيرة', min, 'تظهر لك في وضع الضغط'), chips('النوع', [['daily', 'يومية'], ['weekly', 'أسبوعية']], kind, v => { kind = v; wk.hidden = v !== 'weekly'; }), wk, x && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), x && btn('احذف العادة', () => remove('habit', x, close), 'danger'), x && history(x.id));
+    } }, field('العادة', title), field('النسخة الصغيرة', min, 'تظهر لك في وضع الضغط'), chips('النوع', [['daily', 'يومية'], ['weekly', 'أسبوعية']], kind, v => { kind = v; wk.hidden = v !== 'weekly'; }), wk, x && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), x && tools('habit', x, y => y.status === 'active' && y.kind === x.kind, close), x && btn('احذف العادة', () => remove('habit', x, close), 'danger'), x && history(x.id));
   }, { safe: true });
 }
 
@@ -117,17 +138,13 @@ function goalsPage() {
     [1, 2, 3, 4].map(q => { const l = of('active').filter(g => g.quarter === q); return l.length > 0 && card(`الربع ${q}`, l.map(g => goalRow(g))); }),
     of('paused').length > 0 && card('موقّفة مؤقتًا', of('paused').map(g => goalRow(g))), of('archived').length > 0 && card('المؤرشفة', of('archived').map(g => goalRow(g)))];
 }
-export function goalRow(g, compact) {
+export function goalRow(g) {
   const p = Math.round(goalProgress(g) * 100), late = behind(g, store.today);
-  return h('div', { class: 'item' }, h('div', { class: 'item-main' }, h('b', null, g.title), h('small', null, `${g.current} من ${g.target} ${g.unit}${g.deadline ? ' · ' + fmtShort(g.deadline) : ''}${g.pillar ? ' · ' + g.pillar : ''}`)),
+  return h('div', { class: 'item' }, h('button', { type: 'button', class: 'link-row', onclick: () => goalForm(g) }, h('span', null, h('b', null, g.title), h('small', null, `${g.current} من ${g.target} ${g.unit}${g.deadline ? ' · ' + fmtShort(g.deadline) : ''}${g.pillar ? ' · ' + g.pillar : ''}`)), h('b', { class: 'good' }, p + '%')),
     h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'تقدم ' + g.title, 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: p + '%' } })),
     late && h('div', { class: 'offer' }, h('p', null, 'الهدف يحتاج وتيرة أسرع من الحالية. إيش يناسبك؟'), h('div', { class: 'row wrap' },
       btn('خفّف المستهدف', () => goalForm(g, 'target'), 'small'), btn('مدّد الموعد', () => goalForm(g, 'deadline'), 'small'), btn('وقّفه مؤقتًا', () => setStatus('goal', g, 'paused'), 'small'),
-      btn('خلّه زي ما هو', () => { mutate(s => { s.goals.find(x => x.id === g.id).snooze = addDays(store.today, 7); }); toast('تمام، نسألك عنه بعد أسبوع'); }, 'small'))),
-    h('div', { class: 'row wrap' }, !compact && g.status === 'active' && order('goal', g, y => y.status === 'active' && y.quarter === g.quarter),
-      btn('تعديل', () => goalForm(g), 'small'),
-      !compact && (g.status === 'active' ? btn('وقّف', () => setStatus('goal', g, 'paused'), 'small') : btn('رجّعه', () => setStatus('goal', g, 'active'), 'small primary')),
-      !compact && g.status !== 'archived' && btn('أرشف', () => setStatus('goal', g, 'archived'), 'small')));
+      btn('خلّه زي ما هو', () => { mutate(s => { s.goals.find(x => x.id === g.id).snooze = addDays(store.today, 7); }); toast('تمام، نسألك عنه بعد أسبوع'); }, 'small'))));
 }
 function goalForm(g, focusOn) {
   sheet(g ? 'تعديل هدف' : 'هدف جديد', close => {
@@ -144,7 +161,7 @@ function goalForm(g, focusOn) {
       if (v.target === null || v.current === null) return void (e.textContent = 'المستهدف والقيمة الحالية لازم يكونون أرقام');
       mutate(s => g ? editGoal(s, s.goals.find(x => x.id === g.id), v, reason.value.trim(), Date.now()) : addGoal(s, v, Date.now()));
       close();
-    } }, field('الهدف', f.title), field('المحور', f.pillar), h('div', { class: 'two' }, field('المستهدف', f.target), field('الوحدة', f.unit)), h('div', { class: 'two' }, field('القيمة الحالية', f.current), field('الربع', f.quarter)), field('الموعد (اختياري)', f.deadline), g && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), g && btn('احذف الهدف', () => remove('goal', g, close), 'danger'), g && history(g.id));
+    } }, field('الهدف', f.title), field('المحور', f.pillar), h('div', { class: 'two' }, field('المستهدف', f.target), field('الوحدة', f.unit)), h('div', { class: 'two' }, field('القيمة الحالية', f.current), field('الربع', f.quarter)), field('الموعد (اختياري)', f.deadline), g && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), g && tools('goal', g, y => y.status === 'active' && y.quarter === g.quarter, close), g && btn('احذف الهدف', () => remove('goal', g, close), 'danger'), g && history(g.id));
   }, { safe: true });
 }
 

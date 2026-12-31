@@ -137,10 +137,29 @@ export function renameKey(s, from, to) {
   const a = l?.type === 'habit' && s.days[l.day]?.marks[l.id];
   if (a) s.days[l.day].marks[l.id] = a.map(x => x === from ? to : x === 'm>' + from ? 'm>' + to : x);
 }
+// ===== المحاسبة: ليش ما سويته؟ day.why = { مفتاح: { t: العنوان, r: السبب } } =====
+export function duties(s, d, now) { // كل اللي كان عليك في اليوم: عادات، أولويات، وعناصر خلص وقتها
+  const day = s.days[d]; if (!day) return [];
+  return [
+    ...day.habits.filter(h => h.kind === 'daily').map(h => ({ key: h.id, kind: 'habit', title: h.title, done: !!(day.marks[h.id] || []).length })),
+    ...day.priorities.map(p => ({ key: 'p-' + p.id, kind: 'priority', title: p.text, done: p.done })),
+    ...[d, addDays(d, 1)].flatMap(x => occurrences(s.schedule, x, s.settings.offsets)).filter(o => appDay(o.startAt, s.settings.offsets) === d && o.endAt <= now && s.schedule.status[o.key]?.s !== 'moved')
+      .map(o => ({ key: o.key, kind: 'item', title: o.title, done: s.schedule.status[o.key]?.s === 'done', occ: o })),
+  ].map(x => ({ ...x, why: x.done ? '' : day.why?.[x.key]?.r || '' }));
+}
+export function setWhy(day, key, title, reason) {
+  day.why ||= {};
+  if (reason) day.why[key] = { t: title, r: reason }; else delete day.why[key];
+}
+export function whyWeek(s, ws, now) { // الأسباب مرتبة من الأكثر تكرارًا
+  const by = new Map();
+  for (let i = 0; i < 7; i++) for (const x of duties(s, addDays(ws, i), now)) if (x.why) by.set(x.why, [...(by.get(x.why) || []), x.title]);
+  return [...by].map(([reason, titles]) => ({ reason, n: titles.length, titles: [...new Set(titles)] })).sort((a, b) => b.n - a.n);
+}
 const round = n => Math.round(n * 100) / 100;
 
 // ===== الأهداف والعادات: كل تغيير يتسجل =====
-export const FIELDS = { title: 'العنوان', pillar: 'المحور', target: 'المستهدف', max: 'الحد الأعلى', unit: 'الوحدة', current: 'القيمة الحالية', deadline: 'الموعد', quarter: 'الربع', status: 'الحالة', min: 'النسخة الصغيرة', kind: 'النوع', order: 'الترتيب', created: 'إضافة' };
+export const FIELDS = { title: 'العنوان', pillar: 'المحور', target: 'المستهدف', max: 'الحد الأعلى', unit: 'الوحدة', current: 'القيمة الحالية', deadline: 'الموعد', quarter: 'الربع', status: 'الحالة', min: 'النسخة الصغيرة', kind: 'النوع', order: 'الترتيب', created: 'إضافة', remind: 'التذكير' };
 export const STATUS = { active: 'شغّال', paused: 'موقّف مؤقتًا', archived: 'مؤرشف' };
 
 export function editItem(s, kind, item, patch, reason, now) {
@@ -293,13 +312,13 @@ const habitSnap = { id: is.id, title: is.str, min: is.str, kind: oneOf('daily', 
 const status = oneOf('active', 'paused', 'archived');
 const RULES = {
   createdDay: is.date, welcomed: is.bool,
-  settings: shape({ theme: oneOf('dark', 'light'), threshold: v => is.num(v) && v >= 1 && v <= 100, pressure: is.bool, offsets: shape(Object.fromEntries(Object.keys(PRAYERS).map(k => [k, v => Number.isInteger(v) && Math.abs(v) <= 30]))), lastBackup: opt(is.date), backupSnooze: opt(is.date) }),
-  habits: uniq(shape({ ...habitSnap, status })),
+  settings: shape({ theme: oneOf('dark', 'light'), threshold: v => is.num(v) && v >= 1 && v <= 100, pressure: is.bool, offsets: shape(Object.fromEntries(Object.keys(PRAYERS).map(k => [k, v => Number.isInteger(v) && Math.abs(v) <= 30]))), lastBackup: opt(is.date), backupSnooze: opt(is.date), remind: opt(shape({ before: v => Number.isInteger(v) && v >= -1 && v <= 1440, review: is.bool, days: v => Number.isInteger(v) && v >= 1 && v <= 366 })) }),
+  habits: uniq(shape({ ...habitSnap, status, remind: opt(v => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v))) })),
   goals: uniq(shape({ id: is.id, title: is.str, pillar: is.str, unit: is.str, target: is.num, current: is.num, start: is.num, deadline: opt(is.date), quarter: oneOf(1, 2, 3, 4), status, base: shape({ day: is.date, value: is.num }), snooze: opt(is.date) })),
   log: arr(shape({ at: is.num, kind: oneOf('habit', 'goal'), id: is.id, field: v => is.str(v) && Object.hasOwn(FIELDS, v), from: v => !is.obj(v), to: v => !is.obj(v), reason: is.str })),
   pillars: arr(isName), tags: arr(isName),
   tasks: uniq(shape({ id: is.id, text: is.str, done: is.bool, doneDay: opt(is.date) })),
-  days: map(is.date, shape({ threshold: is.num, pressure: is.bool, habits: uniq(shape(habitSnap)), goals: arr(shape({ id: is.id, target: is.num, current: is.num })), marks: map(is.id, arr(is.str)), priorities: arr(shape({ id: is.id, text: is.str, done: is.bool, goalId: opt(is.id) })) })),
+  days: map(is.date, shape({ threshold: is.num, pressure: is.bool, why: opt(map(v => is.id(v) || is.key(v), shape({ t: is.str, r: is.str }))), habits: uniq(shape(habitSnap)), goals: arr(shape({ id: is.id, target: is.num, current: is.num })), marks: map(is.id, arr(is.str)), priorities: arr(shape({ id: is.id, text: is.str, done: is.bool, goalId: opt(is.id) })) })),
   focus: shape({ current: opt(shape({ id: is.id, tag: tagOr, work: is.num, rest: is.num, phase: oneOf('work', 'rest'), startedAt: is.num, endAt: is.num, left: opt(is.num) })), sessions: uniq(shape({ id: is.id, tag: tagOr, min: is.num, at: is.num, day: is.date })) }),
   reviews: map(is.date, shape({ a: v => arr(is.str)(v) && v.length === 3, at: is.num, stats: shape({ days: is.num, ok: is.num, avg: is.num, weekly: arr(shape({ title: is.str, count: is.num, target: is.num, max: is.num })), focus: map(tagOr, is.num) }) })),
   draft: map(is.date, arr(is.str)),

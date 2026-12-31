@@ -2,56 +2,77 @@
 import { applyDone, canCorrect, clone, renameKey, undoDone } from './core.js';
 import { addSeries, conflicts, dayItems, deleteOcc, editOcc, freeSlot, gaps, layout, occurrences, REPEATS, TYPES } from './schedule.js';
 import { mutate, store } from './store.js';
-import { addDays, appDay, calDate, fmtDay, fmtDur, fmtGreg, fmtHijri, fmtShort, fmtTime, hhmm, minuteOf, parseHM, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
-import { btn, chips, choose, field, h, iconBtn, input, select, sheet, toast } from './ui.js';
+import { addDays, appDay, calDate, fmtDay, fmtDur, fmtHijri, fmtMonth, fmtRange, fmtShort, fmtTime, hhmm, minuteOf, parseHM, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
+import { btn, chips, choose, field, h, icon, iconBtn, input, select, sheet, toast } from './ui.js';
 import { linkOptions, openSetup, rangeForm, tagSelect } from './manage.js';
 import { begin } from './focus.js';
-import { nextBar } from './today.js';
 
-const PX = 88; // ارتفاع الساعة: نص ساعة = 44px
+const PX = 60; // ارتفاع الساعة: كل دقيقة بكسل
 const WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 let mode = 'day', date = calDate(Date.now()), scroll = null, suppressClick = false;
 
 const cal = () => calDate(Date.now());
 const off = () => store.s.settings.offsets;
 const sched = () => store.s.schedule;
+const STUDY = ['lecture', 'lab', 'training'];
 const PASSIVE = ['lecture', 'lab', 'training', 'work']; // ما نسأل عنها "فاتتك؟"
 export const follow = () => { date = cal(); scroll = null; };
-const show = d => { date = d; scroll = null; store.render(); };
+const show = d => { date = d; store.render(); }; // التمرير يبقى على نفس الساعة
 const isMissed = (o, now) => o.endAt <= now && !sched().status[o.key];
-const markable = o => { const t = appDay(Date.now(), off()), d = appDay(o.startAt, off()); return d <= t && canCorrect(d, t); };
-const range = o => `${fmtTime(o.start)} – ${fmtTime(o.end)}`;
+export const markable = o => { const t = appDay(Date.now(), off()), d = appDay(o.startAt, off()); return d <= t && canCorrect(d, t); };
+const range = o => fmtRange(o.start, o.end);
+const VIEWS = { day: 'يوم', three: '3 أيام', week: 'أسبوع', month: 'شهر' };
+export const goCalendar = () => { follow(); document.dispatchEvent(new CustomEvent('goto', { detail: 'calendar' })); };
+
+export function missedItem() { // آخر شي فات وقته وما تعلّم
+  const now = Date.now(), today = cal();
+  return [addDays(today, -1), today].flatMap(d => occurrences(sched(), d, off())).filter(o => !PASSIVE.includes(o.type) && isMissed(o, now) && markable(o)).pop();
+}
+const turn = by => {
+  if (mode !== 'month') return show(addDays(date, by * { day: 1, three: 3, week: 7 }[mode]));
+  const first = date.slice(0, 8) + '01'; show(addDays(first, by > 0 ? 32 : -1).slice(0, 8) + '01');
+};
 
 export function view() {
-  const today = cal(), ws = weekStart(date), dates = mode === 'day' ? [date] : WD.map((_, i) => addDays(ws, i)), step = mode === 'day' ? 1 : 7;
-  const now = Date.now();
-  const missed = [addDays(today, -1), today].flatMap(d => occurrences(sched(), d, off())).filter(o => !PASSIVE.includes(o.type) && isMissed(o, now) && markable(o)).pop();
-  return [
-    h('div', { class: 'bar-top' },
-      iconBtn('prev', mode === 'day' ? 'اليوم السابق' : 'الأسبوع السابق', () => show(addDays(date, -step))),
-      h('button', { type: 'button', class: 'title-btn', 'aria-label': 'ارجع لليوم الحالي', onclick: () => show(today) }, h('b', null, mode === 'day' ? (date === today ? 'اليوم، ' : '') + fmtDay(date) : `${fmtShort(ws)} – ${fmtShort(addDays(ws, 6))}`), h('small', null, mode === 'day' ? `${fmtGreg(date)} · ${fmtHijri(date)}` : ws === weekStart(today) ? 'هذا الأسبوع' : 'اضغط للرجوع لليوم')),
-      iconBtn('next', mode === 'day' ? 'اليوم التالي' : 'الأسبوع التالي', () => show(addDays(date, step)))),
-    h('div', { class: 'bar-top' }, chips('العرض', [['day', 'يوم'], ['week', 'أسبوع']], mode, v => { mode = v; scroll = null; store.render(); }), btn('الفصول والإجازات', () => openSetup('sched'), 'small')),
-    nextBar(() => show(today)),
-    missed && h('section', { class: 'card notice' }, h('p', null, `خلص وقت «${missed.title}». وش تحب نسوي؟`), missedActions(missed)),
-    grid(dates, today),
-    h('button', { type: 'button', class: 'fab', 'aria-label': 'أضف للجدول', onclick: quickAdd }, iconPlus()),
-  ];
+  const today = cal(), from = mode === 'week' ? weekStart(date) : date, dates = Array.from({ length: { day: 1, three: 3 }[mode] || 7 }, (_, i) => addDays(from, i));
+  return h('div', { class: 'page plan' },
+    h('header', { class: 'cal-head' },
+      h('div', { class: 'cal-title' }, h('h1', null, fmtMonth(date)), h('small', null, fmtHijri(date))),
+      btn('اليوم', () => { follow(); store.render(); }, 'small', { 'aria-label': 'ارجع لليوم الحالي' }),
+      iconBtn('prev', 'السابق', () => turn(-1)), iconBtn('next', 'التالي', () => turn(1)),
+      select(Object.entries(VIEWS), mode, { 'aria-label': 'العرض', 'data-k': 'view', onchange: e => { mode = e.target.value; store.render(); } })),
+    mode === 'month' ? month(today) : [mode === 'day' && heads(Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i)), today), grid(dates, today)],
+    h('button', { type: 'button', class: 'fab', 'aria-label': 'أضف للجدول', onclick: () => quickAdd() }, icon('plus')));
 }
-const iconPlus = () => h('span', { 'aria-hidden': 'true' }, '+');
+
+const visible = o => !['skipped', 'moved'].includes(sched().status[o.key]?.s);
+const holiday = d => sched().holidays.find(x => d >= x.start && d <= x.end);
+const heads = (dates, today) => h('div', { class: 'heads' }, dates.map(d => {
+  const kinds = [...new Set(dayItems(sched(), d, off()).filter(visible).map(o => o.type))].slice(0, 4);
+  return h('button', { type: 'button', class: (d === today ? 'is-today' : '') + (mode === 'day' && d === date ? ' sel' : ''), 'data-k': 'hd' + d, 'aria-label': `${WD[weekday(d)]} ${fmtShort(d)}`, onclick: () => { mode = 'day'; show(d); } },
+    h('small', null, WD[weekday(d)].replace('ال', '')), h('b', null, +d.slice(8)), holiday(d) ? h('em', null, holiday(d).title) : mode === 'day' && h('span', { class: 'dots' }, kinds.map(k => h('i', { class: 't-' + k }))));
+}));
+
+function month(today) {
+  const first = date.slice(0, 8) + '01', start = weekStart(first), end = addDays(first, 32).slice(0, 8) + '01', cells = [];
+  for (let d = start; d < end || weekday(d); d = addDays(d, 1)) cells.push(d);
+  return h('div', { class: 'month', style: { gridTemplateRows: `auto repeat(${cells.length / 7}, minmax(72px, 1fr))` } }, WD.map(n => h('small', null, n.replace('ال', ''))), cells.map(d => {
+    const items = dayItems(sched(), d, off()).filter(o => !o.spill && visible(o));
+    return h('button', { type: 'button', class: (d.slice(0, 7) === first.slice(0, 7) ? '' : 'out') + (d === today ? ' is-today' : ''), 'aria-label': `${fmtDay(d)} ${fmtShort(d)}، ${items.length} عنصر`, onclick: () => { mode = 'day'; scroll = null; show(d); } },
+      h('b', null, +d.slice(8)), items.slice(0, 3).map(o => h('span', { class: 't-' + o.type }, o.title)), items.length > 3 && h('small', null, '+' + (items.length - 3)));
+  }));
+}
 
 function grid(dates, today) {
+  const one = dates.length === 1, pt0 = prayerTimes(dates[0], off());
   const occs = new Map(), cols = dates.map(d => {
     const items = dayItems(sched(), d, off()), pt = prayerTimes(d, off()), past = d < today;
-    const col = h('div', { class: 'col' + (past ? ' past' : ''), 'data-date': d });
-    for (const p in PRAYERS) col.append(h('div', { class: 'prayer', style: { top: pt[p] / 60 * PX + 'px' } }, h('span', null, dates.length === 1 ? `${PRAYERS[p]} ${fmtTime(pt[p])}` : PRAYERS[p])));
-    const busy = items.filter(o => !['skipped', 'moved'].includes(sched().status[o.key]?.s));
-    if (!past && dates.length === 1) for (const g of gaps(busy, d === today ? Math.max(pt.fajr, minuteOf(Date.now())) : pt.fajr, 1440))
-      col.append(h('button', { type: 'button', class: 'gap', style: { top: (g.start + g.end) / 120 * PX - 22 + 'px' }, 'aria-label': `وقت فاضي ${fmtDur(g.end - g.start)} من ${fmtTime(g.start)}`, onclick: e => { e.stopPropagation(); gapSheet(d, g); } }, `فاضي ${fmtDur(g.end - g.start)}`));
+    const col = h('div', { class: 'col' + (past ? ' past' : '') + (d === today && !one ? ' cur' : ''), 'data-date': d });
+    for (const p in PRAYERS) col.append(h('div', { class: 'prayer', style: { top: pt[p] / 60 * PX + 'px' } }));
     for (const o of layout(items)) {
       const id = `${d}|${o.key}`, st = sched().status[o.key]?.s, H = Math.max(22, (o.bottom - o.top) / 60 * PX - 2);
       occs.set(id, o);
-      col.append(h('button', { type: 'button', class: `ev t-${o.type}${st ? ' ' + st : ''}${H < 44 ? ' tiny' : ''}${o.cols > 1 ? ' split' : ''}`, 'data-ev': id, 'data-k': id, 'aria-label': `${o.title}، ${TYPES[o.type]}، ${range(o)}${st === 'done' ? '، تمّت' : ''}`, style: { top: o.top / 60 * PX + 'px', height: H + 'px', insetInlineStart: `calc(${o.col / o.cols * 100}% + 2px)`, width: `calc(${100 / o.cols}% - 4px)` }, onclick: e => { e.stopPropagation(); if (!suppressClick) details(o); } },
+      col.append(h('button', { type: 'button', class: `ev t-${o.type}${st ? ' ' + st : ''}${H < 40 ? ' tiny' : ''}`, 'data-ev': id, 'data-k': id, 'aria-label': `${o.title}، ${TYPES[o.type]}، ${range(o)}${st === 'done' ? '، تمّت' : ''}`, style: { top: o.top / 60 * PX + 'px', height: H + 'px', insetInlineStart: `calc(${o.col / o.cols * 100}% + 1px)`, width: `calc(${100 / o.cols}% - 3px)` }, onclick: e => { e.stopPropagation(); if (!suppressClick) details(o); } },
         h('b', null, (st === 'done' ? '✓ ' : '') + o.title), h('span', { class: 'ev-time' }, range(o)), o.location && h('span', null, o.location)));
     }
     if (d === today) { const line = h('div', { class: 'now', 'data-tick': true }); line.tick = n => { line.style.top = minuteOf(n) / 60 * PX + 'px'; }; col.append(line); }
@@ -62,20 +83,29 @@ function grid(dates, today) {
     });
     return col;
   });
-  const holiday = d => sched().holidays.find(x => d >= x.start && d <= x.end);
-  const wrap = h('div', { class: 'grid ' + (dates.length > 1 ? 'week' : 'single'), tabindex: 0, role: 'region', 'aria-label': 'شبكة الجدول' },
-    (dates.length > 1 || holiday(dates[0])) && h('div', { class: 'grid-head' }, h('div', { class: 'corner' }), dates.map(d => h('button', { type: 'button', class: d === today ? 'is-today' : '', onclick: () => { mode = 'day'; show(d); } }, h('b', null, dates.length > 1 ? `${WD[weekday(d)]} ${+d.slice(8)}` : ''), holiday(d) && h('small', null, holiday(d).title)))),
-    h('div', { class: 'grid-body', style: { height: 24 * PX + 'px' } }, h('div', { class: 'gutter' }, Array.from({ length: 23 }, (_, i) => h('span', { style: { top: (i + 1) * PX + 'px' } }, fmtTime((i + 1) * 60).replace(':00', '')))), cols));
-  wrap.addEventListener('scroll', () => { scroll = [wrap.scrollLeft, wrap.scrollTop]; }, { passive: true });
+  const hours = Array.from({ length: 23 }, (_, i) => i + 1).filter(x => !Object.values(pt0).some(m => Math.abs(m - x * 60) < 15)); // الصلاة تاخذ مكان الساعة القريبة منها
+  const wrap = h('div', { class: 'grid ' + (one ? 'single' : dates.length === 7 ? 'week' : 'three'), tabindex: 0, role: 'region', 'aria-label': 'شبكة الجدول' },
+    !one && h('div', { class: 'grid-head' }, h('div', { class: 'corner' }), heads(dates, today)),
+    h('div', { class: 'grid-body', style: { height: 24 * PX + 'px' } }, h('div', { class: 'gutter' }, hours.map(x => h('span', { style: { top: x * PX + 'px' } }, fmtTime(x * 60).replace(':00', ''))),
+      Object.keys(PRAYERS).map(k => h('span', { class: 'pr', style: { top: pt0[k] / 60 * PX + 'px' } }, PRAYERS[k], h('br'), hhmm(pt0[k] % 720 < 60 ? pt0[k] % 720 + 720 : pt0[k] % 720).replace(/^0/, '')))), cols));
+  wrap.addEventListener('scroll', () => { scroll = wrap.scrollTop; }, { passive: true });
   drag(wrap, occs, today);
+  swipe(wrap);
   queueMicrotask(() => { // بعد ما تنضاف للصفحة
-    if (scroll) return wrap.scrollTo(scroll[0], scroll[1]);
-    const first = dayItems(sched(), date, off()).find(o => !o.spill), at = dates.includes(today) ? minuteOf(Date.now()) - 60 : first ? first.start - 30 : 420;
-    const col = cols[Math.max(0, dates.indexOf(dates.includes(today) ? today : date))];
-    wrap.scrollTo(0, Math.max(0, at / 60 * PX));
-    if (dates.length > 1) wrap.scrollLeft = -(wrap.getBoundingClientRect().right - 52 - col.getBoundingClientRect().right);
+    const first = dates.flatMap(d => dayItems(sched(), d, off())).filter(o => !o.spill).map(o => o.start);
+    wrap.scrollTop = scroll ?? Math.max(0, (dates.includes(today) ? minuteOf(Date.now()) - 90 : first.length ? Math.min(...first) - 30 : 420) / 60 * PX);
   });
   return wrap;
+}
+// سحبة جانبية = اليوم أو الأسبوع اللي بعده. في العربي "بعده" على اليسار، فالإصبع يتحرك لليمين
+function swipe(el) {
+  let at = null;
+  el.addEventListener('touchstart', e => { at = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!at || suppressClick) return;
+    const dx = e.changedTouches[0].clientX - at[0], dy = e.changedTouches[0].clientY - at[1]; at = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx > 0 ? 1 : -1);
+  });
 }
 
 // ===== السحب: ضغطة مطوّلة باللمس، ومباشر بالماوس. التمرير العادي ما يتأثر =====
@@ -86,9 +116,7 @@ function drag(wrap, occs, today) {
   const auto = () => {
     if (!g?.on) return;
     const r = wrap.getBoundingClientRect(), v = g.y < r.top + 50 ? -7 : g.y > r.bottom - 50 ? 7 : 0;
-    // scrollLeft سالب في RTL، بس الاتجاه نفسه
-    const hz = g.mode === 'move' && wrap.classList.contains('week') ? (g.x < r.left + 30 ? -7 : g.x > r.right - 60 ? 7 : 0) : 0;
-    if (v || hz) { wrap.scrollBy(hz, v); update(); }
+    if (v) { wrap.scrollBy(0, v); update(); }
     g.raf = requestAnimationFrame(auto);
   };
   const update = () => {
@@ -104,7 +132,7 @@ function drag(wrap, occs, today) {
       g.el.style.top = g.start / 60 * PX + 'px';
     }
     g.el.style.height = Math.max(22, g.dur / 60 * PX - 2) + 'px';
-    const label = g.el.querySelector('.ev-time'); if (label) label.textContent = `${fmtTime(g.start)} – ${fmtTime(g.start + g.dur)}`;
+    const label = g.el.querySelector('.ev-time'); if (label) label.textContent = fmtRange(g.start, g.start + g.dur);
   };
   const move = e => {
     if (!g || e.pointerId !== g.id) return;
@@ -151,7 +179,7 @@ async function remove(o) {
   const scope = o.repeat === 'once' ? 'all' : await askScope('حذف');
   if (scope) mutate(s => deleteOcc(s.schedule, o, scope), `انحذف «${o.title}»`);
 }
-function mark(o) {
+export function mark(o) {
   const done = sched().status[o.key]?.s === 'done', r = mutate(s => done ? undoDone(s, o, Date.now()) : applyDone(s, o, Date.now()));
   toast(done ? 'رجّعناها غير منجزة' : r.absorbed ? 'تمّت. كانت محسوبة في العدّاد من قبل، فما زدناها' : 'كفو، تمّت');
 }
@@ -166,7 +194,7 @@ function moveTo(o, d, start) {
     return conflicts(s.schedule, n.id, s.settings.offsets, d, null, 0);
   }, c => `انتقل «${o.title}»` + (c.length ? `. ${clash(c)}` : ''));
 }
-function missedActions(o, close = () => {}) {
+export function missedActions(o, close = () => {}) {
   const today = cal(), later = freeSlot(sched(), today, off(), Math.ceil((minuteOf(Date.now()) + 5) / 15) * 15, o.dur, o.key);
   const tom = addDays(today, 1), same = o.timing.prayer ? prayerTimes(tom, off())[o.timing.prayer] + o.timing.offset : o.start % 1440;
   const slot = freeSlot(sched(), tom, off(), same, o.dur, o.key), keep = slot === null || slot - same < 15; // نفس الوقت لو فاضي
@@ -175,7 +203,7 @@ function missedActions(o, close = () => {}) {
     btn(`بكرة ${fmtTime(keep ? same : slot)}`, () => { close(); moveTo(o, tom, keep ? null : slot); }, 'small'), btn('تخطّي', () => { close(); mutate(s => { s.schedule.status[o.key] = { s: 'skipped', link: null }; }, 'تخطيناها'); }, 'small'));
 }
 
-function details(o) {
+export function details(o) {
   const st = sched().status[o.key]?.s, past = o.date < cal(), l = o.link;
   const linked = l && (l.type === 'habit' ? store.s.habits : l.type === 'goal' ? store.s.goals : store.s.tasks).find(x => x.id === l.id);
   sheet(o.title, close => [
@@ -192,14 +220,11 @@ function details(o) {
 }
 const focusButtons = (tag, dur, close) => store.s.focus.current ? h('p', { class: 'hint' }, 'فيه جلسة تركيز شغّالة الحين.') : btn(`ابدأ التركيز (${tag} · ${dur >= 50 ? 50 : 25} د)`, () => { close(); begin(tag, dur >= 50 ? 50 : 25); }, 'wide');
 
-function quickAdd() {
-  sheet('أضف للجدول', close => {
-    const today = cal(), d = date >= today ? date : today, start = d === today ? Math.min(1410, Math.ceil(minuteOf(Date.now()) / 30) * 30) : 960;
-    return [h('div', { class: 'preset-grid' }, sched().presets.map(p => btn(p.title, () => { close(); itemForm({ ...p, date: d, timing: { start } }); }, 't-' + p.type))), h('div', { class: 'stack' }, btn('عنصر جديد', () => { close(); itemForm({ date: d, timing: { start } }); }, 'primary'), btn('عدّل القوالب', () => { close(); openSetup('sched'); }))];
-  });
+export function quickAdd(d = date >= cal() ? date : cal()) {
+  itemForm({ date: d, timing: { start: d === cal() ? Math.min(1410, Math.ceil(minuteOf(Date.now()) / 30) * 30) : 960 } });
 }
 
-function gapSheet(d, g) {
+export function gapSheet(d, g) {
   const start = Math.min(g.end - 5, Math.ceil(g.start / 15) * 15), len = g.end - start, go = (close, f, dur) => { close(); itemForm({ date: d, timing: { start }, dur: Math.max(5, Math.min(dur, len)), ...f }); };
   sheet(`فاضي ${fmtDur(g.end - g.start)}`, close => {
     const s = store.s, tasks = s.tasks.filter(t => !t.done), habits = s.habits.filter(x => x.status === 'active');
@@ -217,9 +242,9 @@ function itemForm(f, o) {
   sheet(o ? 'تعديل' : 'عنصر جديد', close => {
     const sc = sched(), today = cal(), src = o && sc.series.find(x => x.id === o.seriesId), v = { title: '', type: 'personal', dur: 60, location: '', notes: '', tag: '', link: null, ...f };
     const rep0 = src?.repeat || 'once', days0 = src ? (src.repeat === 'days' ? src.days : [weekday(o.date)]) : [weekday(v.date)];
-    let type = v.type, timed = v.timing.prayer ? 'prayer' : 'clock', repeat = rep0, days = new Set(days0), warned = false, tagTouched = !!v.tag;
+    let preset = null, type = v.type, timed = v.timing.prayer ? 'prayer' : 'clock', repeat = rep0, days = new Set(days0), warned = false, tagTouched = !!v.tag;
     const startMin = o ? o.start % 1440 : v.timing.start;
-    const title = input('text', v.title, { autofocus: !v.title }), day = input('date', v.date, { min: today, required: true });
+    const title = input('text', v.title, { class: 'big-title', placeholder: 'وش عندك؟' }), day = input('date', v.date, { min: today, required: true });
     const start = input('time', hhmm(startMin)), end = input('time', hhmm(startMin + v.dur)), nextDay = h('small', { class: 'hint' });
     const prayer = select(Object.entries(PRAYERS), v.timing.prayer || 'maghrib'), offset = input('number', v.timing.offset ?? 15, { min: 0, max: 180, inputmode: 'numeric' }), dur = input('number', v.dur, { min: 5, max: 1440, inputmode: 'numeric' });
     const until = input('date', src?.until), location = input('text', v.location), notes = h('textarea', { rows: 2, maxlength: 2000, value: v.notes }), tag = tagSelect(v.tag);
@@ -232,14 +257,14 @@ function itemForm(f, o) {
     semSel.addEventListener('change', () => { semTouched = true; });
 
     const clockBox = h('div', null, h('div', { class: 'two' }, field('من', start), field('إلى', end)), nextDay), prayerBox = h('div', null, h('div', { class: 'two' }, field('بعد صلاة', prayer), field('بكم دقيقة', offset)), field('المدة بالدقايق', dur));
-    const daysBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'أيام التكرار' }, WD.map((n, i) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(days.has(i)), onclick: ev => { if (days.has(i)) days.delete(i); else days.add(i); ev.currentTarget.setAttribute('aria-pressed', String(days.has(i))); reset(); } }, n)));
+    const daysBox = h('div', { class: 'chips days', role: 'group', 'aria-label': 'أيام التكرار' }, WD.map((n, i) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(days.has(i)), onclick: ev => { if (days.has(i)) days.delete(i); else days.add(i); ev.currentTarget.setAttribute('aria-pressed', String(days.has(i))); reset(); }, 'aria-label': n }, n.replace('ال', ''))));
     const untilBox = field('ينتهي التكرار (اختياري)', until), semBox = h('div', null, field('الفصل الدراسي', semSel, 'المحاضرات توقف مع نهايته'), btn('أضف فصل', () => rangeForm('semesters', null, id => { semTouched = true; fillSem(id); }), 'small'));
     const amountBox = field('كم يزيد الهدف لما تخلص', amount);
     const reset = () => { warned = false; e.textContent = ''; e.className = 'error'; save.textContent = 'احفظ'; };
     const clockDur = () => { const a = parseHM(start.value), b = parseHM(end.value); return a === null || b === null || a === b ? null : (b - a + 1440) % 1440; };
     const sync = () => {
       clockBox.hidden = timed !== 'clock'; prayerBox.hidden = timed === 'clock'; daysBox.hidden = repeat !== 'days'; untilBox.hidden = repeat === 'once';
-      semBox.hidden = repeat === 'once' || !(['lecture', 'lab', 'training'].includes(type) || semSel.value);
+      semBox.hidden = repeat === 'once' || !(STUDY.includes(type) || semSel.value);
       if (!semBox.hidden && !semTouched) semSel.value = sched().semesters.find(x => day.value >= x.start && day.value <= x.end)?.id || sched().semesters.find(x => x.start > today)?.id || '';
       amountBox.hidden = !link.value.startsWith('goal:');
       nextDay.textContent = parseHM(end.value) < parseHM(start.value) ? 'ينتهي بكرة' : '';
@@ -253,7 +278,8 @@ function itemForm(f, o) {
 
     const read = () => {
       const bad = m => { e.className = 'error'; e.textContent = m; return null; };
-      if (!title.value.trim()) { title.focus(); return bad('اكتب العنوان'); }
+      const name = title.value.trim() || preset?.title;
+      if (!name) { title.focus(); return bad('اكتب العنوان'); }
       if (!day.value) return bad('اختر التاريخ');
       if (day.value < today) return bad('الأيام السابقة ما تتغير. اختر اليوم أو بعده');
       const d = timed === 'clock' ? clockDur() : Math.round(+dur.value), off = Math.round(+offset.value);
@@ -263,7 +289,7 @@ function itemForm(f, o) {
       if (repeat !== 'once' && until.value && until.value < day.value) return bad('نهاية التكرار قبل بدايته');
       const [lt, id] = link.value.split(':'), am = parseFloat(amount.value.replace(',', '.'));
       if (lt === 'goal' && !Number.isFinite(am)) return bad('اكتب رقم للزيادة');
-      return { title: title.value.trim(), type, timing: timed === 'clock' ? { start: parseHM(start.value) } : { prayer: prayer.value, offset: off }, dur: d, location: location.value.trim(), notes: notes.value.trim(), tag: tag.value, link: id ? { type: lt, id, amount: lt === 'goal' ? am : 1 } : null };
+      return { title: name, type, timing: timed === 'clock' ? { start: parseHM(start.value) } : { prayer: prayer.value, offset: off }, dur: d, location: location.value.trim(), notes: notes.value.trim(), tag: tag.value, link: id ? { type: lt, id, amount: lt === 'goal' ? am : 1 } : null };
     };
     const submit = async ev => {
       ev.preventDefault();
@@ -285,10 +311,21 @@ function itemForm(f, o) {
       const sem = rule.semesterId && sched().semesters.find(x => x.id === rule.semesterId);
       mutate(s => run(s, scope), `${o ? 'تعدّل' : 'انضاف'} «${b.title}»` + (sem && sem.start > day.value ? `، ويبدأ مع الفصل ${fmtShort(sem.start)}` : ''));
     };
-    const more = h('details', { open: !!(v.location || v.notes) }, h('summary', null, 'خيارات أكثر'), h('div', { class: 'stack' }, field('المكان', location), field('ملاحظات', notes), field('ربط بعادة أو هدف', link, 'لما تعلّمه "تمّت" ينحسب مرة وحدة'), amountBox, field('وسم التركيز', tag, 'يطلع لك زر "ابدأ التركيز"')));
-    const form = h('form', { class: 'stack', novalidate: true, onsubmit: submit, oninput: sync, onchange: sync }, field('العنوان', title),
-      chips('التوقيت', [['clock', 'وقت محدد'], ['prayer', 'بعد صلاة']], timed, x => { timed = x; sync(); }), clockBox, prayerBox, field(repeat === 'once' || o ? 'التاريخ' : 'يبدأ من', day),
-      chips('النوع', Object.entries(TYPES), type, x => { type = x; sync(); }, x => 't-' + x), field('التكرار', select(Object.entries(REPEATS), repeat, { onchange: ev => { repeat = ev.target.value; sync(); } })), daysBox, untilBox, semBox, more, e, save);
+    const typeChips = chips('النوع', Object.entries(TYPES), type, x => { type = x; sync(); }, x => 't-' + x);
+    const kinds = Object.entries(REPEATS).filter(([k]) => k !== 'weekly' || rep0 === 'weekly'), repChips = chips('التكرار', kinds, repeat, x => { repeat = x; sync(); });
+    const pick = id => { // القالب يعبّي النوع والمدة، والاسم يبقى اختياري
+      preset = sc.presets.find(x => x.id === id); type = preset.type; typeChips.set(type); title.placeholder = preset.title;
+      dur.value = preset.dur; last = preset.dur; if (start.value) end.value = hhmm(parseHM(start.value) + last);
+      tag.value = preset.tag; tagTouched = !!preset.tag;
+      const l = preset.link ? `${preset.link.type}:${preset.link.id}` : ''; if (opts.some(x => x[0] === l)) { link.value = l; amount.value = preset.link?.amount ?? 1; }
+      if (STUDY.includes(type) && repeat === 'once') { repeat = 'days'; repChips.set(repeat); }
+      sync();
+    };
+    const more = h('details', { open: timed === 'prayer' }, h('summary', null, 'خيارات أكثر'), h('div', { class: 'stack' },
+      field('اللون والنوع', typeChips), chips('التوقيت', [['clock', 'وقت محدد'], ['prayer', 'بعد صلاة']], timed, x => { timed = x; sync(); }), untilBox, semBox, field('ملاحظات', notes), field('ربط بعادة أو هدف', link, 'لما تعلّمه "تمّت" ينحسب مرة وحدة'), amountBox, field('وسم التركيز', tag, 'يطلع لك زر "ابدأ التركيز"')));
+    const form = h('form', { class: 'stack item-form', novalidate: true, onsubmit: submit, oninput: sync, onchange: sync },
+      !o && !f.title && sc.presets.length > 0 && h('div', { class: 'scroller' }, chips('قوالب سريعة', sc.presets.map(x => [x.id, x.title]), null, pick, id => 't-' + sc.presets.find(x => x.id === id).type)),
+      field('العنوان', title), field(repeat === 'once' || o ? 'التاريخ' : 'يبدأ من', day), clockBox, prayerBox, field('المكان (اختياري)', location), repChips, daysBox, more, e, h('div', { class: 'save-bar' }, save));
     sync();
     return form;
   }, { safe: true });

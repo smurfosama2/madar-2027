@@ -22,6 +22,7 @@ export function svg(tag, attrs, ...kids) {
 const ICONS = {
   today: 'M12 3a9 9 0 1 0 9 9M8.5 12l2.5 2.5L20 5.5', focus: 'M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10v4.2l2.6 1.8M9.5 2.5h5',
   review: 'M6 3h12v18H6zM9.5 8h5M9.5 12h5M9.5 16h3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
   plus: 'M12 5v14M5 12h14', next: 'M15 5l-7 7 7 7', prev: 'M9 5l7 7-7 7', check: 'M5 12.5l4.5 4.5L19 7.5', up: 'M6 14l6-6 6 6', down: 'M6 10l6 6 6-6', close: 'M6 6l12 12M18 6L6 18', minus: 'M5 12h14',
 };
 export const icon = n => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, svg('path', { d: ICONS[n] }));

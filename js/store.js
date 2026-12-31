@@ -51,8 +51,8 @@ export function replaceState(s) {
 }
 
 export const rawData = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-export function download(name, text) {
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+export function download(name, text, type = 'application/json') {
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type }));
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 6e4);
 }
