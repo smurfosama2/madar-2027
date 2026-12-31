@@ -1,5 +1,5 @@
 // غيّر VERSION مع كل نشر (ومعها VERSION في js/config.js) عشان يوصل التحديث للجوال
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const PREFIX = 'madar2027-';
 const CACHE = PREFIX + VERSION;
 const FILES = [

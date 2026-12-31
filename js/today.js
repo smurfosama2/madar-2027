@@ -1,10 +1,10 @@
-import { addHabit, bumpWeekly, dayStats, duties, isName, streak, toggleHabit, uid, weeklyCount } from './core.js';
+import { bumpWeekly, dayStats, duties, streak, toggleHabit, uid, weeklyCount } from './core.js';
 import { dayItems, gaps, nextItem } from './schedule.js';
 import { exportBackup, mutate, store } from './store.js';
-import { addDays, calDate, fmtDay, fmtDur, fmtGreg, fmtHijri, fmtShort, fmtTime, minuteOf, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
+import { addDays, calDate, fmtDay, fmtDur, fmtGreg, fmtHijri, fmtShort, fmtTime, minuteOf, parseHM, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
 import { btn, card, field, h, icon, iconBtn, input, select, sheet, svg } from './ui.js';
 import * as planner from './planner.js';
-import { habitForm } from './manage.js';
+import { addPicked, habitPicker, pickHabits } from './manage.js';
 
 export const countdown = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), hh = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return t >= 86400 ? `${Math.floor(t / 86400)} يوم و${Math.floor(t % 86400 / 3600)} س` : hh ? `${hh} س و${m} د` : m ? `${m} د` : `${t} ث`; };
 
@@ -50,14 +50,14 @@ function ring(day) {
 }
 
 function habitsCard(d) {
-  const day = store.s.days[d], daily = day.habits.filter(x => x.kind === 'daily'), weekly = day.habits.filter(x => x.kind === 'weekly'), ws = weekStart(d), pressure = store.s.settings.pressure;
+  const day = store.s.days[d], time = Object.fromEntries(store.s.habits.map(x => [x.id, x.remind || ''])), daily = day.habits.filter(x => x.kind === 'daily').sort((a, b) => (time[a.id] || '99').localeCompare(time[b.id] || '99')), weekly = day.habits.filter(x => x.kind === 'weekly'), ws = weekStart(d), pressure = store.s.settings.pressure;
   const text = x => day.pressure && x.min ? x.min : x.title;
   return [
     h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'عادات اليوم'), daily.length > 0 && h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(pressure), 'data-k': 'pressure', onclick: () => mutate(s => { s.settings.pressure = !pressure; }) }, h('span', null, 'وضع الضغط'), h('i'))),
       daily.length ? h('div', { class: 'habits' }, daily.map(x => {
       const on = !!(day.marks[x.id] || []).length;
-      return h('button', { type: 'button', class: 'habit', role: 'checkbox', 'aria-checked': String(on), 'data-k': 'h' + x.id, onclick: () => mutate(s => toggleHabit(s.days[d], x.id)) }, h('span', { class: 'box' }, icon('check')), h('span', null, text(x)));
-    })) : [h('p', { class: 'empty' }, 'ما فيه عادات شغّالة.'), btn('أضف عادة', () => habitForm(), 'primary')],
+      return h('button', { type: 'button', class: 'habit', role: 'checkbox', 'aria-checked': String(on), 'data-k': 'h' + x.id, onclick: () => mutate(s => toggleHabit(s.days[d], x.id)) }, h('span', { class: 'box' }, icon('check')), h('span', null, text(x), time[x.id] && h('small', null, fmtTime(parseHM(time[x.id])))));
+    })) : [h('p', { class: 'empty' }, 'ما فيه عادات شغّالة.'), btn('اختر عاداتك', pickHabits, 'primary')],
     weekly.length > 0 && h('div', { class: 'weekly' }, h('small', null, 'هذا الأسبوع'), weekly.map(x => {
       const n = weeklyCount(store.s.days, x.id, ws), here = (day.marks[x.id] || []).length;
       return h('div', { class: 'line' }, h('span', null, text(x), ' ', h('b', { class: n >= x.target ? 'good' : '' }, `${n} من ${x.max > x.target ? `${x.target}–${x.max}` : x.target}`)),
@@ -107,21 +107,19 @@ function notices() {
 
 // ===== أول تشغيل: يكتب عاداته ومحاوره بنفسه، أو يتخطى =====
 let typed = null;
+const PILLARS = ['الدين', 'العائلة', 'الصحة', 'الدراسة', 'العمل', 'المال', 'تطوير الذات'];
 function setup() {
-  typed ||= { habits: ['', '', ''], pillars: ['', '', ''] };
-  const group = (key, title, examples) => {
-    const box = h('div', { class: 'stack' }), add = i => box.append(input('text', typed[key][i], { 'aria-label': `${title} ${i + 1}`, placeholder: examples[i] || '', oninput: e => { typed[key][i] = e.target.value; } }));
-    typed[key].forEach((_, i) => add(i));
-    return card(title, box, btn('سطر ثاني', () => { typed[key].push(''); add(typed[key].length - 1); box.lastChild.focus(); }, 'small', { 'aria-label': 'سطر ثاني في ' + title }));
-  };
+  typed ||= { sel: new Map(), pillars: new Set() };
+  const { sel, pillars } = typed, box = habitPicker(sel);
   const done = save => {
-    const names = k => [...new Set(typed[k].map(x => x.trim()).filter(isName))], v = save && { habits: names('habits'), pillars: names('pillars') };
+    if (save) box.flush();
     typed = null;
-    mutate(s => { s.welcomed = true; if (v) { v.habits.forEach(title => addHabit(s, { title, min: '', kind: 'daily', target: 1, max: 0 }, Date.now())); s.pillars.push(...v.pillars.filter(p => !s.pillars.includes(p))); } });
+    mutate(s => { s.welcomed = true; if (save) { addPicked(s, sel); s.pillars.push(...[...pillars].filter(p => !s.pillars.includes(p))); } });
   };
-  return h('div', { class: 'page setup' }, h('h1', null, 'يا هلا فيك'), h('p', null, 'اكتب عاداتك ومحاور حياتك، أو تخطّى وضيفها بعدين. كل شي تكتبه يبقى في جهازك بس.'),
-    group('habits', 'عاداتك اليومية', ['مثال: قراءة 20 دقيقة', 'مثال: مشي 15 دقيقة', 'مثال: شرب ماء كافي']), group('pillars', 'محاور حياتك', ['مثال: الصحة', 'مثال: التعلّم', 'مثال: العائلة']),
-    h('div', { class: 'stack' }, btn('ابدأ', () => done(true), 'primary'), btn('تخطّي', () => done(false))));
+  return h('div', { class: 'page setup' }, h('h1', null, 'يا هلا فيك'), h('p', null, 'اضغط على العادات اللي تبغاها. الأفضل تبدأ بـ 3 إلى 5، وتقدر تغيّرها أي وقت. اختياراتك تبقى في جهازك بس.'),
+    card('عاداتك', box),
+    card('محاور حياتك (اختياري)', h('p', { class: 'hint' }, 'مجالات ترتّب تحتها أهدافك بعدين.'), h('div', { class: 'chips' }, PILLARS.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pillars.has(p)), onclick: e => { if (!pillars.delete(p)) pillars.add(p); e.currentTarget.setAttribute('aria-pressed', String(pillars.has(p))); } }, p)))),
+    h('div', { class: 'setup-go' }, btn('ابدأ', () => done(true), 'primary'), btn('تخطّي', () => done(false))));
 }
 
 export function view() {

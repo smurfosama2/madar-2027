@@ -9,7 +9,7 @@ import { begin } from './focus.js';
 
 const PX = 60; // ارتفاع الساعة: كل دقيقة بكسل
 const WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-let mode = 'day', date = calDate(Date.now()), scroll = null, suppressClick = false;
+let mode = null, date = calDate(Date.now()), scroll = null, suppressClick = false;
 
 const cal = () => calDate(Date.now());
 const off = () => store.s.settings.offsets;
@@ -34,13 +34,14 @@ const turn = by => {
 };
 
 export function view() {
+  mode ??= store.s.settings.view || 'day'; // آخر عرض اختاره
   const today = cal(), from = mode === 'week' ? weekStart(date) : date, dates = Array.from({ length: { day: 1, three: 3 }[mode] || 7 }, (_, i) => addDays(from, i));
   return h('div', { class: 'page plan' },
     h('header', { class: 'cal-head' },
       h('div', { class: 'cal-title' }, h('h1', null, fmtMonth(date)), h('small', null, fmtHijri(date))),
       btn('اليوم', () => { follow(); store.render(); }, 'small', { 'aria-label': 'ارجع لليوم الحالي' }),
-      iconBtn('prev', 'السابق', () => turn(-1)), iconBtn('next', 'التالي', () => turn(1)),
-      select(Object.entries(VIEWS), mode, { 'aria-label': 'العرض', 'data-k': 'view', onchange: e => { mode = e.target.value; store.render(); } })),
+      iconBtn('prev', 'السابق', () => turn(-1)), iconBtn('next', 'التالي', () => turn(1))),
+    h('div', { class: 'views' }, chips('العرض', Object.entries(VIEWS), mode, v => { mode = v; mutate(s => { s.settings.view = v; }); })),
     mode === 'month' ? month(today) : [mode === 'day' && heads(Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i)), today), grid(dates, today)],
     h('button', { type: 'button', class: 'fab', 'aria-label': 'أضف للجدول', onclick: () => quickAdd() }, icon('plus')));
 }

@@ -312,7 +312,7 @@ const habitSnap = { id: is.id, title: is.str, min: is.str, kind: oneOf('daily', 
 const status = oneOf('active', 'paused', 'archived');
 const RULES = {
   createdDay: is.date, welcomed: is.bool,
-  settings: shape({ theme: oneOf('dark', 'light'), threshold: v => is.num(v) && v >= 1 && v <= 100, pressure: is.bool, offsets: shape(Object.fromEntries(Object.keys(PRAYERS).map(k => [k, v => Number.isInteger(v) && Math.abs(v) <= 30]))), lastBackup: opt(is.date), backupSnooze: opt(is.date), remind: opt(shape({ before: v => Number.isInteger(v) && v >= -1 && v <= 1440, review: is.bool, days: v => Number.isInteger(v) && v >= 1 && v <= 366 })) }),
+  settings: shape({ theme: oneOf('dark', 'light'), threshold: v => is.num(v) && v >= 1 && v <= 100, pressure: is.bool, offsets: shape(Object.fromEntries(Object.keys(PRAYERS).map(k => [k, v => Number.isInteger(v) && Math.abs(v) <= 30]))), lastBackup: opt(is.date), backupSnooze: opt(is.date), view: opt(oneOf('day', 'three', 'week', 'month')), remind: opt(shape({ before: v => Number.isInteger(v) && v >= -1 && v <= 1440, review: is.bool, days: v => Number.isInteger(v) && v >= 1 && v <= 366 })) }),
   habits: uniq(shape({ ...habitSnap, status, remind: opt(v => v === '' || (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v))) })),
   goals: uniq(shape({ id: is.id, title: is.str, pillar: is.str, unit: is.str, target: is.num, current: is.num, start: is.num, deadline: opt(is.date), quarter: oneOf(1, 2, 3, 4), status, base: shape({ day: is.date, value: is.num }), snooze: opt(is.date) })),
   log: arr(shape({ at: is.num, kind: oneOf('habit', 'goal'), id: is.id, field: v => is.str(v) && Object.hasOwn(FIELDS, v), from: v => !is.obj(v), to: v => !is.obj(v), reason: is.str })),

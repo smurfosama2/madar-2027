@@ -4,7 +4,7 @@ import { addGoal, addHabit, behind, editGoal, editHabit, FIELDS, goalProgress, i
 import { copySemester, TYPES } from './schedule.js';
 import { makeIcs, prefs } from './reminders.js';
 import { download, exportBackup, mutate, replaceState, store } from './store.js';
-import { addDays, calDate, fmtGreg, fmtShort, fmtTime, prayerTimes, PRAYERS } from './time.js';
+import { addDays, calDate, fmtGreg, fmtShort, fmtTime, parseHM, prayerTimes, PRAYERS } from './time.js';
 import { askReason, btn, card, chips, confirmSheet, field, h, icon, iconBtn, input, select, sheet, toast } from './ui.js';
 
 let sub = '', adv = false;
@@ -104,29 +104,61 @@ function remindPage() {
 // ===== العادات =====
 function habitsPage() {
   const list = store.s.habits, sec = (title, items, empty) => (items.length || empty) && card(title, items.length ? items : h('p', { class: 'empty' }, empty));
-  const row = x => h('button', { type: 'button', class: 'link-row', onclick: () => habitForm(x) }, h('span', null, h('b', null, x.title), h('small', null, [x.kind === 'weekly' && `${x.max > x.target ? `${x.target}–${x.max}` : x.target} بالأسبوع`, x.min && 'في الضغط: ' + x.min].filter(Boolean).join(' · '))), h('span', { 'aria-hidden': 'true' }, '‹'));
+  const row = x => h('button', { type: 'button', class: 'link-row', onclick: () => habitForm(x) }, h('span', null, h('b', null, x.title), h('small', null, [x.kind === 'weekly' && `${x.max > x.target ? `${x.target}–${x.max}` : x.target} بالأسبوع`, x.remind && fmtTime(parseHM(x.remind)), x.min && 'في الضغط: ' + x.min].filter(Boolean).join(' · '))), h('span', { 'aria-hidden': 'true' }, '‹'));
   const by = f => list.filter(f).map(row);
   return [h('p', { class: 'hint' }, 'اضغط على العادة عشان تعدّلها أو توقفها.'),
-    btn('أضف عادة', () => habitForm(), 'primary wide'),
+    btn('اختر عادات جاهزة', pickHabits, 'primary wide'), btn('أضف عادة', () => habitForm(), 'wide', { 'aria-label': 'أضف عادة' }),
     sec('اليومية', by(x => x.status === 'active' && x.kind === 'daily'), 'ما فيه عادات يومية شغّالة.'),
     sec('الأسبوعية', by(x => x.status === 'active' && x.kind === 'weekly'), 'ما فيه عادات أسبوعية شغّالة.'),
     sec('موقّفة مؤقتًا', by(x => x.status === 'paused')), sec('المؤرشفة', by(x => x.status === 'archived'))];
 }
+// أمثلة عامة يختار منها. ما ينضاف شي إلا اللي يضغطه. الرقم = مرات بالأسبوع
+const LIBRARY = {
+  'عبادة': [['الصلوات في وقتها'], ['ورد القرآن'], ['أذكار الصباح'], ['أذكار المساء'], ['السنن الرواتب'], ['قيام الليل'], ['صدقة', 1]],
+  'صحة': [['نادي', 3], ['كارديو', 1], ['مشي 30 دقيقة'], ['شرب ماء كافي'], ['أكل صحي'], ['نوم بدري']],
+  'تعلّم': [['مذاكرة ساعة'], ['قراءة 20 دقيقة'], ['تدريب إنجليزي'], ['مراجعة المحاضرات']],
+  'حياتي': [['وقت مع الأهل'], ['بدون سوشال ميديا'], ['ترتيب الغرفة'], ['كلمت شخص جديد'], ['تخطيط بكرة']],
+};
+const times = n => n === 1 ? 'مرة بالأسبوع' : n === 2 ? 'مرتين بالأسبوع' : `${n} مرات بالأسبوع`;
+// sel: Map العنوان ← { time, w }
+export function habitPicker(sel) {
+  const had = new Set(store.s.habits.map(x => x.title)), box = h('div', { class: 'stack' }), picked = h('div', { class: 'picked' });
+  const own = input('text', '', { 'aria-label': 'عادة من عندك', placeholder: 'مثال: سقي الزرع', enterkeyhint: 'done' });
+  const draw = () => {
+    box.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', String(sel.has(b.dataset.t))));
+    picked.replaceChildren(...(sel.size ? [h('h3', null, `اخترت ${sel.size}. حدد الوقت اللي يناسبك (اختياري)`)] : []), ...[...sel].map(([t, v]) => h('div', { class: 'pick-row' }, h('b', null, t),
+      v.w ? h('small', null, times(v.w)) : input('time', v.time, { 'aria-label': 'وقت ' + t, onchange: e => { v.time = e.target.value; } }), iconBtn('close', 'شيل ' + t, () => { sel.delete(t); draw(); }))));
+  };
+  const addOwn = () => { const t = own.value.trim(); if (!t) return own.focus(); if (!isName(t) || had.has(t) || sel.has(t)) return toast('العادة موجودة عندك'); sel.set(t, { time: '' }); own.value = ''; draw(); };
+  box.append(...Object.entries(LIBRARY).map(([g, items]) => [g, items.filter(([t]) => !had.has(t))]).filter(x => x[1].length).map(([g, items]) => h('div', { class: 'stack tight' }, h('h3', null, g), h('div', { class: 'chips' }, items.map(([t, w]) =>
+    h('button', { type: 'button', class: 'chip', 'data-t': t, 'aria-pressed': 'false', onclick: () => { if (sel.has(t)) sel.delete(t); else sel.set(t, { time: '', w }); draw(); } }, t))))),
+  h('h3', null, 'ما لقيتها؟ اكتبها'), h('form', { class: 'row', onsubmit: e => { e.preventDefault(); addOwn(); } }, own, h('button', { class: 'icon-btn solid', 'aria-label': 'أضف العادة اللي كتبتها' }, icon('plus'))), picked);
+  draw();
+  box.flush = () => { if (own.value.trim()) addOwn(); }; // لو كتب عادة وما ضغط +
+  return box;
+}
+export const addPicked = (s, sel) => sel.forEach((v, title) => addHabit(s, { title, min: '', kind: v.w ? 'weekly' : 'daily', target: v.w || 1, max: 0, remind: v.time || '' }, Date.now()));
+export const pickHabits = () => sheet('اختر عاداتك', close => {
+  const sel = new Map(), box = habitPicker(sel);
+  return [box, h('div', { class: 'save-bar' }, btn('أضف اللي اخترته', () => { box.flush(); if (!sel.size) return toast('اختر عادة وحدة على الأقل'); close(); mutate(s => addPicked(s, sel)); }, 'primary'))];
+}, { safe: true });
 export function habitForm(x) {
   sheet(x ? 'تعديل عادة' : 'عادة جديدة', close => {
     const title = input('text', x?.title, { placeholder: 'مثال: قراءة 20 دقيقة' }), min = input('text', x?.min, { placeholder: 'مثال: قراءة 5 دقايق' }), target = input('number', x?.kind === 'weekly' ? x.target : 1, { min: 1, max: 50, inputmode: 'numeric' }), max = input('number', x?.max || '', { min: 1, max: 50, inputmode: 'numeric' });
     const [reason, rf] = reasonField(), e = err();
     let kind = x?.kind || 'daily';
+    const time = input('time', x?.remind), tf = h('div', { hidden: kind === 'weekly' }, field('الوقت (اختياري)', time));
     const wk = h('div', { class: 'two', hidden: kind !== 'weekly' }, field('كم مرة بالأسبوع', target), field('إلى (اختياري)', max));
     return h('form', { class: 'stack', novalidate: true, onsubmit: ev => {
       ev.preventDefault();
       const t = kind === 'weekly' ? Math.round(num(target.value) ?? 0) : 1, m = kind === 'weekly' ? Math.round(num(max.value) ?? 0) : 0;
       if (!title.value.trim()) return void (e.textContent = 'اكتب اسم العادة');
       if (t < 1 || t > 50 || m > 50 || (m && m < t)) return void (e.textContent = 'راجع عدد المرات');
-      const f = { title: title.value.trim(), min: min.value.trim(), kind, target: t, max: m };
+      const f = { title: title.value.trim(), min: min.value.trim(), kind, target: t, max: m }, at = kind === 'daily' ? time.value : '';
+      if (at !== (x?.remind || '')) f.remind = at;
       mutate(s => x ? editHabit(s, s.habits.find(y => y.id === x.id), f, reason.value.trim(), Date.now()) : addHabit(s, f, Date.now()));
       close();
-    } }, field('العادة', title), field('النسخة الصغيرة', min, 'تظهر لك في وضع الضغط'), chips('النوع', [['daily', 'يومية'], ['weekly', 'أسبوعية']], kind, v => { kind = v; wk.hidden = v !== 'weekly'; }), wk, x && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), x && tools('habit', x, y => y.status === 'active' && y.kind === x.kind, close), x && btn('احذف العادة', () => remove('habit', x, close), 'danger'), x && history(x.id));
+    } }, field('العادة', title), field('النسخة الصغيرة', min, 'تظهر لك في وضع الضغط'), chips('النوع', [['daily', 'يومية'], ['weekly', 'أسبوعية']], kind, v => { kind = v; wk.hidden = v !== 'weekly'; tf.hidden = !wk.hidden; }), tf, wk, x && rf, e, h('button', { class: 'btn primary' }, 'احفظ'), x && tools('habit', x, y => y.status === 'active' && y.kind === x.kind, close), x && btn('احذف العادة', () => remove('habit', x, close), 'danger'), x && history(x.id));
   }, { safe: true });
 }
 
