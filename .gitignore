@@ -1,0 +1,7 @@
+# نسخ احتياطية شخصية، لا تنرفع أبدًا
+*backup*.json
+madar2027-*.json
+node_modules/
+test-results/
+.env*
+.DS_Store
