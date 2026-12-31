@@ -117,3 +117,5 @@ table { width: 100%; border-collapse: collapse } th, td { text-align: start; pad
 details.card > summary { justify-content: flex-start; gap: 8px } details.card > summary small { margin-inline-start: auto }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+.wisdom { padding: 4px 14px; border-inline-start: 4px solid var(--streak); display: grid; gap: 2px } .wisdom p { font-weight: 600; line-height: 1.7 } .wisdom p[lang=en] { font-weight: 400; font-size: .9rem; color: var(--soft); text-align: end }
+.goal > .btn { justify-self: start } .goal .item { padding: 0 } .goal .item b { font-size: 1.05rem } .system { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 6px } .system > .btn { justify-self: start } .system .habit:not([aria-checked=true]) .box .icon { opacity: .7 } .system .habit[aria-checked=false]:not([aria-label^='زِد']) .box .icon { opacity: 0 }

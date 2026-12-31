@@ -1,10 +1,10 @@
 // غيّر VERSION مع كل نشر (ومعها VERSION في js/config.js) عشان يوصل التحديث للجوال
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const PREFIX = 'madar2027-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/config.js', 'js/core.js', 'js/focus.js', 'js/manage.js', 'js/planner.js', 'js/reminders.js', 'js/review.js', 'js/schedule.js', 'js/store.js', 'js/time.js', 'js/today.js', 'js/ui.js',
+  'js/app.js', 'js/config.js', 'js/core.js', 'js/focus.js', 'js/manage.js', 'js/planner.js', 'js/reminders.js', 'js/review.js', 'js/schedule.js', 'js/store.js', 'js/time.js', 'js/today.js', 'js/ui.js', 'js/wisdom.js',
   'fonts/readex-pro-arabic-wght-normal.woff2', 'fonts/readex-pro-latin-wght-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];

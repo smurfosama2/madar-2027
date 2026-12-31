@@ -3,6 +3,7 @@ import { dayItems, gaps, nextItem } from './schedule.js';
 import { exportBackup, mutate, store } from './store.js';
 import { addDays, calDate, fmtDay, fmtDur, fmtGreg, fmtHijri, fmtShort, fmtTime, minuteOf, parseHM, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
 import { btn, card, field, h, icon, iconBtn, input, select, sheet, svg } from './ui.js';
+import { wisdomOf } from './wisdom.js';
 import * as planner from './planner.js';
 import { addPicked, habitPicker, pickHabits } from './manage.js';
 
@@ -122,11 +123,14 @@ function setup() {
     h('div', { class: 'setup-go' }, btn('ابدأ', () => done(true), 'primary'), btn('تخطّي', () => done(false))));
 }
 
+const wisdom = d => { const [ar, en, src] = wisdomOf(d); return h('blockquote', { class: 'wisdom', 'aria-label': 'حكمة اليوم' }, h('p', null, ar), h('p', { lang: 'en', dir: 'ltr' }, en), h('small', null, src)); };
 export function view() {
   if (!store.s.welcomed) return setup();
   const { s, today } = store, st = streak(s.days, today), now = Date.now(), cd = calDate(now), pt = prayerTimes(cd, s.settings.offsets), np = Object.keys(PRAYERS).find(k => pt[k] > minuteOf(now));
   return h('div', { class: 'page' },
     h('header', { class: 'top' }, h('div', { class: 'date' }, h('h1', null, fmtDay(today)), h('p', null, `${fmtShort(today)} · ${fmtHijri(today)}`), np && h('p', { class: 'pray' }, `${PRAYERS[np]} ${fmtTime(pt[np])}`), cd !== today && h('p', { class: 'hint' }, 'يومك لسه مستمر، والجديد يبدأ مع الفجر.')),
       h('div', { class: 'streak' + (st.frozen ? ' frozen' : '') }, h('b', null, st.count), h('span', null, st.frozen ? 'مجمّدة' : 'سلسلة')), ring(s.days[today])),
-    notices(), hero(), agenda(), habitsCard(today), priorities(), tasks());
+    wisdom(cd), notices(), hero(), agenda(),
+    btn(s.focus.current ? 'جلسة التركيز شغّالة، ارجع لها' : 'ابدأ جلسة تركيز', () => document.dispatchEvent(new CustomEvent('goto', { detail: 'focus' })), 'wide'),
+    habitsCard(today), priorities(), tasks());
 }

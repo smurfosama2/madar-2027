@@ -8,7 +8,8 @@ import * as focus from './focus.js';
 import * as review from './review.js';
 import * as manage from './manage.js';
 
-const TABS = { today: ['اليوم', today.view], calendar: ['التقويم', planner.view], focus: ['التركيز', focus.view], review: ['المحاسبة', review.view], settings: ['المزيد', manage.view] };
+const TABS = { today: ['اليوم', today.view], calendar: ['التقويم', planner.view], goals: ['الأهداف', manage.goalsView], review: ['المحاسبة', review.view], settings: ['المزيد', manage.view] };
+const HIDDEN = { focus: focus.view }; // تنفتح من اليوم والمزيد
 const main = document.getElementById('main'), nav = document.getElementById('nav'), banners = document.getElementById('banners');
 let tab = 'today', shownKey = '', update = null, seenCal = calDate(Date.now());
 
@@ -22,14 +23,14 @@ function render() {
   document.documentElement.dataset.theme = s.settings.theme;
   document.querySelector('meta[name=theme-color]').content = s.settings.theme === 'dark' ? '#0f172a' : '#f1f5f9';
   const act = document.activeElement, key = act?.dataset?.k, typed = act?.tagName === 'INPUT' ? act.value : null, y = window.scrollY;
-  main.replaceChildren(TABS[tab][1]());
+  main.replaceChildren((HIDDEN[tab] || TABS[tab][1])());
   const place = tab + manage.where() + store.s.welcomed;
   window.scrollTo(0, place === shownKey ? y : 0); shownKey = place;
   const back = key && main.querySelector(`[data-k="${CSS.escape(key)}"]`);
   if (back) { if (typed !== null && back.dataset.keep) back.value = typed; back.focus({ preventScroll: true }); }
   const dueReview = weekday(store.today) === 5 && !s.reviews[weekStart(store.today)];
   nav.replaceChildren(...Object.entries(TABS).map(([k, [label]]) => h('button', { type: 'button', 'aria-current': k === tab ? 'page' : undefined, onclick: () => { manage.home(); if (k === 'calendar') planner.follow(); go(k); } },
-    icon(k), h('span', null, label), k === 'review' && dueReview && h('i', { class: 'dot', role: 'img', 'aria-label': 'مراجعة الجمعة جاهزة' }), k === 'focus' && s.focus.current && h('i', { class: 'dot', role: 'img', 'aria-label': 'فيه جلسة شغّالة' }))));
+    icon(k), h('span', null, label), k === 'review' && dueReview && h('i', { class: 'dot', role: 'img', 'aria-label': 'مراجعة الجمعة جاهزة' }))));
   drawBanners();
   tickNodes();
 }

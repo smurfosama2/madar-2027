@@ -10,7 +10,7 @@ const server = http.createServer((q, r) => {
   let f = u.startsWith(BASE) && path.join(ROOT, u.slice(BASE.length) || 'index.html');
   if (!f || !f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   let body = fs.readFileSync(f);
-  if (bump && q.headers['x-bump'] !== '0' && /(sw|config)\.js$/.test(f)) body = String(body).replace("VERSION = '1.2.0'", `VERSION = '${bump}'`);
+  if (bump && q.headers['x-bump'] !== '0' && /(sw|config)\.js$/.test(f)) body = String(body).replace("VERSION = '1.3.0'", `VERSION = '${bump}'`);
   r.writeHead(200, { 'content-type': MIME[f.split('.').pop()] || 'text/plain', 'cache-control': 'max-age=600' }); r.end(body);
 });
 const results = [];
@@ -61,10 +61,10 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
     const c = await ctx.newCDPSession(q); assert.deepEqual((await c.send('Page.getInstallabilityErrors')).installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);
     await q.getByLabel('عادة من عندك').fill('عادة تجريبية'); await b(q, 'ابدأ').click(); await q.locator('.habit').first().click(); const before = await S(q);
     await ctx.setOffline(true); await q.reload(); await q.waitForSelector('.habit'); assert.ok(await q.evaluate(() => document.fonts.load('16px Readex', 'س').then(f => f.length > 0))); assert.deepEqual(await S(q), before); await ctx.setOffline(false);
-    bump = '1.2.1'; await q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await q.getByText('يوجد تحديث').waitFor(); assert.match(await q.evaluate(() => caches.keys().then(k => k.join())), /madar2027-1\.2\.0/);
+    bump = '1.3.1'; await q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await q.getByText('يوجد تحديث').waitFor(); assert.match(await q.evaluate(() => caches.keys().then(k => k.join())), /madar2027-1\.3\.0/);
     if (shots) await q.screenshot({ path: path.join(shots, '17-update.png') });
-    await Promise.all([q.waitForEvent('load'), b(q, 'حدّث الحين').click()]); await q.waitForSelector('.habit'); await tab(q, 'المزيد'); assert.match(await q.locator('main').innerText(), /نسخة 1\.2\.1/);
-    assert.deepEqual(await S(q), before); assert.deepEqual((await q.evaluate(() => caches.keys())).sort(), ['madar2027-1.2.1', 'other-app-v1']); await ctx.close();
+    await Promise.all([q.waitForEvent('load'), b(q, 'حدّث الحين').click()]); await q.waitForSelector('.habit'); await tab(q, 'المزيد'); assert.match(await q.locator('main').innerText(), /نسخة 1\.3\.1/);
+    assert.deepEqual(await S(q), before); assert.deepEqual((await q.evaluate(() => caches.keys())).sort(), ['madar2027-1.3.1', 'other-app-v1']); await ctx.close();
   }),
   ];
   let p = await open('2027-01-04T10:07:00'); // الاثنين
@@ -83,10 +83,10 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
     await p.getByRole('switch').click(); assert.match(await p.locator('.habit').first().innerText(), /نسخة مختصرة/); await p.getByRole('switch').click();
   });
   await step('هدف جديد وأولوية مرتبطة ومهام، ونص HTML ينعرض كنص', async () => {
-    await tab(p, 'المزيد'); await p.locator('.link-row', { hasText: 'الأهداف' }).click(); await b(p, 'أضف هدف').click();
-    await p.getByLabel('الهدف', { exact: true }).fill('هدف أ'); await p.getByLabel('المستهدف').fill('30'); await p.getByLabel('الوحدة').fill('صفحة'); await p.getByLabel('الموعد (اختياري)').fill('2027-03-01'); await b(p, 'احفظ').click(); await sheetGone(p);
-    await b(p, 'أضف هدف').click(); await p.getByLabel('الهدف', { exact: true }).fill('هدف ب'); await p.getByLabel('المستهدف').fill('abc'); await b(p, 'احفظ').click();
-    assert.match(await p.locator('dialog .error').innerText(), /أرقام/); await p.getByLabel('المستهدف').fill('60'); await b(p, 'احفظ').click(); await sheetGone(p);
+    await tab(p, 'الأهداف'); await b(p, 'أضف هدف').click();
+    await p.getByLabel('الهدف', { exact: true }).fill('هدف أ'); await p.getByLabel('المستهدف').fill('30'); await p.getByLabel('الوحدة').fill('صفحة'); await p.getByLabel('الموعد (اختياري)').fill('2027-03-01'); await b(p, 'التالي: النظام').click(); await b(p, 'إغلاق').click(); await sheetGone(p);
+    await b(p, 'أضف هدف').click(); await p.getByLabel('الهدف', { exact: true }).fill('هدف ب'); await p.getByLabel('المستهدف').fill('abc'); await b(p, 'التالي: النظام').click();
+    assert.match(await p.locator('dialog .error').innerText(), /أرقام/); await p.getByLabel('المستهدف').fill('60'); await b(p, 'التالي: النظام').click(); await b(p, 'إغلاق').click(); await sheetGone(p);
     await p.locator('.link-row', { hasText: 'هدف أ' }).click(); await b(p, 'نزّل هدف أ').click(); await b(p, 'إغلاق').click(); await sheetGone(p); assert.match(await p.locator('.item').first().innerText(), /هدف ب/);
     await tab(p, 'اليوم'); await b(p, 'أضف أول أولوية').click(); await p.getByLabel('إيش أهم شي اليوم؟').fill('<img src=x onerror=alert(1)>'); await p.locator('dialog select').selectOption({ label: 'هدف أ' }); await b(p, 'احفظ').click(); await sheetGone(p);
     assert.equal(await p.locator('main img').count(), 0); assert.match(await p.locator('.check').first().innerText(), /<img[\s\S]*هدف أ/);
@@ -183,7 +183,7 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
   });
   await step('المؤقت يكمل بعد إعادة التحميل وتنحسب الدقايق مرة وحدة', async () => {
     await p.clock.setFixedTime(new Date('2027-01-04T15:31:00+03:00')); await p.reload(); await p.reload(); await p.waitForTimeout(200);
-    assert.deepEqual((await S(p)).focus.sessions.map(x => x.min), [50]); await tab(p, 'التركيز'); await b(p, 'تخطي الراحة').click(); assert.equal((await S(p)).focus.current, null);
+    assert.deepEqual((await S(p)).focus.sessions.map(x => x.min), [50]); await tab(p, 'اليوم'); await b(p, 'جلسة التركيز شغّالة، ارجع لها').click(); await b(p, 'تخطي الراحة').click(); assert.equal((await S(p)).focus.current, null);
     await b(p, 'قراءة').click(); await b(p, '25 / 5').click(); await b(p, 'ابدأ التركيز').click(); await b(p, 'إنهاء').click(); assert.equal((await S(p)).focus.sessions.length, 1);
   });
   await step('نادي مربوط: تمّت تزيد العدّاد مرة، والإلغاء يرجّعه', async () => {
@@ -212,18 +212,27 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
     await p.clock.setFixedTime(new Date('2027-01-10T09:00:00+03:00')); await p.reload(); assert.match(await p.locator('.focus-week').innerText(), /أولوية هذا الأسبوع\s+أولوية أسبوعية تجريبية/);
   });
   await step('الهدف المتأخر: 4 خيارات، والتوقيف مع سبب', async () => {
-    await p.clock.setFixedTime(new Date('2027-01-24T09:00:00+03:00')); await p.reload(); await tab(p, 'المزيد'); await p.locator('.link-row', { hasText: 'الأهداف' }).click(); await shot(p, '12-goals');
+    await p.clock.setFixedTime(new Date('2027-01-24T09:00:00+03:00')); await p.reload(); await tab(p, 'الأهداف'); await shot(p, '12-goals');
     const o = p.locator('.offer'); assert.equal(await o.locator('button').count(), 4); await o.getByRole('button', { name: 'خفّف المستهدف' }).click(); await b(p, 'إغلاق').click(); await sheetGone(p); await o.getByRole('button', { name: 'خلّه زي ما هو' }).click(); assert.equal(await p.locator('.offer').count(), 0);
     await p.locator('.item .link-row').first().click(); await b(p, 'وقّف مؤقتًا').click(); await p.getByLabel('السبب (اختياري)').fill('سبب تجريبي'); await b(p, 'تأكيد').click(); await sheetGone(p); const l = (await S(p)).log.at(-1); assert.deepEqual([l.from, l.to, l.reason], ['active', 'paused', 'سبب تجريبي']); await p.locator('.link-row', { hasText: 'هدف ' }).last().click(); await b(p, 'رجّع التشغيل').click();
   });
   await step('العادات: إضافة، تفعيل من المكتبة، توقيف، سجل', async () => {
-    await b(p, 'رجوع').click(); await p.locator('.link-row', { hasText: 'العادات' }).click(); await shot(p, '13-habits');
+    await tab(p, 'المزيد'); await p.locator('.link-row', { hasText: 'العادات' }).click(); await shot(p, '13-habits');
     await b(p, 'اختر عادات جاهزة').click(); assert.equal(await b(p, 'ورد القرآن').count(), 1); await b(p, 'أذكار الصباح').click(); await p.getByLabel('وقت أذكار الصباح').fill('06:00'); await shot(p, '23-pick'); await b(p, 'أضف اللي اخترته').click(); await sheetGone(p); assert.deepEqual((({ title, kind, remind }) => [title, kind, remind])((await S(p)).habits.at(-1)), ['أذكار الصباح', 'daily', '06:00']);
     await p.locator('.link-row', { hasText: 'أذكار الصباح' }).click(); await b(p, 'احذف العادة').click(); await b(p, 'احذف').click(); await sheetGone(p);
     await b(p, 'أضف عادة').click(); await b(p, 'احفظ').click(); assert.match(await p.locator('dialog .error').innerText(), /اسم العادة/); await p.getByLabel('العادة', { exact: true }).fill('عادة تجريبية 6'); await b(p, 'احفظ').click(); await sheetGone(p);
     await p.locator('.link-row', { hasText: 'تجريبية 6' }).click(); await b(p, 'احذف العادة').click(); await b(p, 'احذف').click(); await sheetGone(p); await p.locator('.link-row', { hasText: 'أسبوعية ب' }).click(); await b(p, 'أرشف').click(); await b(p, 'تأكيد').click(); await sheetGone(p);
     const s = await S(p); assert.equal(s.habits.length, 7); assert.equal(s.habits.find(x => x.title === 'أسبوعية ب').status, 'archived'); assert.equal(s.days['2027-01-04'].habits.length, 7);
     await p.locator('.link-row', { hasText: 'أسبوعية ب' }).click(); assert.match(await p.locator('dialog').innerText(), /سجل التغييرات/); await b(p, 'إغلاق').click();
+  });
+  await step('الهدف: نتيجة من مثال، ونظام من عادة حالية وعادة جديدة، والعلامة وحدة في كل مكان', async () => {
+    await tab(p, 'الأهداف'); await b(p, 'أضف هدف').click(); await b(p, 'أقرأ 10 كتب').click(); await shot(p, '24-goal'); await b(p, 'التالي: النظام').click(); assert.equal(await p.getByLabel('مين تبغى تصير؟ (اختياري)').inputValue(), 'شخص يقرأ كل يوم');
+    await b(p, 'قراءة 20 دقيقة').click(); await p.getByLabel('وقت قراءة 20 دقيقة').fill('18:30'); await b(p, 'عادة تجريبية 1').click(); await p.evaluate(() => { document.querySelector('dialog').scrollTop = 0; }); await shot(p, '25-system'); await b(p, 'احفظ النظام').click(); await sheetGone(p);
+    let s = await S(p), g = s.goals.at(-1); const made = s.habits.at(-1); assert.deepEqual([g.title, g.target, g.system], ['أقرأ 10 كتب', 10, [s.habits.find(x => x.title === 'عادة تجريبية 1').id, made.id].sort((a, c) => g.system.indexOf(a) - g.system.indexOf(c))]); assert.deepEqual([made.title, made.remind], ['قراءة 20 دقيقة', '18:30']);
+    const c = p.locator('.goal', { hasText: 'أقرأ 10 كتب' }); await c.getByRole('checkbox', { name: 'قراءة 20 دقيقة' }).click(); assert.match(await c.innerText(), /1 من 1 يوم/); await p.getByLabel('حدّث نتيجة أقرأ 10 كتب').click(); await p.locator('dialog input').fill('3'); await b(p, 'احفظ').click(); await sheetGone(p); assert.match(await c.innerText(), /30%/); await c.scrollIntoViewIfNeeded(); await shot(p, '26-goals');
+    await tab(p, 'اليوم'); assert.equal(await p.getByRole('checkbox', { name: 'قراءة 20 دقيقة' }).getAttribute('aria-checked'), 'true'); assert.match(await p.locator('.wisdom').innerText(), /[a-z]/i);
+    await tab(p, 'الأهداف'); await b(p, 'أضف هدف').click(); await b(p, 'أعدّل جسمي').click(); await b(p, 'التالي: النظام').click(); await b(p, 'إغلاق').click(); await sheetGone(p); await b(p, 'حدّث نتيجة أعدّل جسمي').click(); s = await S(p); assert.deepEqual([s.goals.at(-1).target, s.goals.at(-1).current], [1, 1]);
+    for (const t of ['أقرأ 10 كتب', 'أعدّل جسمي']) { await p.locator('.link-row', { hasText: t }).click(); await b(p, 'احذف الهدف').click(); await b(p, 'احذف').click(); await sheetGone(p); } await tab(p, 'المزيد'); await p.locator('.link-row', { hasText: 'العادات' }).click();
   });
   await step('المحاور والوسوم: إضافة وتغيير اسم وحذف', async () => {
     await b(p, 'رجوع').click(); await p.locator('.link-row', { hasText: 'المحاور' }).click(); await p.getByLabel('المحاور: اسم جديد').fill('محور ثاني'); await b(p, 'أضف إلى المحاور').click(); await p.getByLabel('وسوم التركيز: اسم جديد').fill('constructor'); await b(p, 'أضف إلى وسوم التركيز').click(); assert.equal((await S(p)).tags.length, 2);
@@ -252,7 +261,7 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
   });
   await step('كل الأزرار 44px على الأقل ولها اسم، وما فيه تمرير أفقي', async () => {
     const small = []; const scan = async n => { small.push(...await p.evaluate(n => [...document.querySelectorAll('button, select, input, textarea, summary')].filter(e => e.checkVisibility()).flatMap(e => { const r = e.getBoundingClientRect(); return e.matches('.ev') ? [] : (r.height < 43.5 || r.width < 43 || !(e.getAttribute('aria-label') || e.innerText || e.labels?.length)) ? [`${n}: ${e.className} ${e.innerText?.slice(0, 20)} ${r.width | 0}x${r.height | 0}`] : []; }), n)); await noOverflow(p); };
-    for (const t of ['اليوم', 'التركيز', 'المحاسبة', 'المزيد']) { await tab(p, t); await scan(t); } for (const x of ['العادات', 'الأهداف', 'التذكيرات', 'المحاور', 'الفصول']) { await p.locator('.link-row', { hasText: x }).click(); await scan(x); await b(p, 'رجوع').click(); }
+    for (const t of ['اليوم', 'الأهداف', 'المحاسبة', 'المزيد']) { await tab(p, t); await scan(t); } await p.locator('.link-row', { hasText: 'مؤقت' }).click(); await scan('التركيز'); await tab(p, 'المزيد'); for (const x of ['العادات', 'التذكيرات', 'المحاور', 'الفصول']) { await p.locator('.link-row', { hasText: x }).click(); await scan(x); await b(p, 'رجوع').click(); }
     await tab(p, 'اليوم'); await plan(); await scan('يوم'); await view('شهر'); await scan('شهر'); await view('أسبوع'); await scan('أسبوع'); await b(p, 'أضف للجدول').click(); await b(p, 'نادي').click(); await scan('نموذج'); assert.deepEqual(small, []);
   });
   await p.context().close();

@@ -6,6 +6,7 @@ import * as C from '../js/core.js';
 import * as S from '../js/schedule.js';
 import * as T from '../js/time.js';
 import * as cfg from '../js/config.js';
+import { WISDOM, wisdomOf } from '../js/wisdom.js';
 import { makeIcs } from '../js/reminders.js';
 
 const at = (d, hm) => T.instant(d, T.parseHM(hm));
@@ -295,4 +296,17 @@ test('ملف التذكيرات: وقت صحيح وتنبيه، وما يكرر�
   assert.match(flat, /DTSTART:20270104T040000Z[\s\S]*?RRULE:FREQ=DAILY;UNTIL=20270116T205900Z/); assert.match(flat, /DTSTART:20270108T140000Z/); assert.ok(!flat.includes('DTSTART:20270105T07'));
   const ids = flat.match(/UID:.*/g); assert.equal(new Set(ids).size, ids.length); assert.ok(text.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
   assert.equal(makeIcs({ ...s, settings: { ...s.settings, remind: { before: -1, review: false, days: 14 } } }, now).count, 1);
+});
+
+test('النظام: اليومي بآخر 7 أيام والأسبوعي بالأسبوع، وحذف العادة يشيلها منه', () => {
+  const s = fresh(), g = C.addGoal(s, { title: 'هدف', pillar: '', target: 10, unit: 'كتاب', current: 0, deadline: null, quarter: 1 }, at(start, '09:00'));
+  assert.equal(C.systemStats(s, g, start).pct, null);
+  g.system = ['d1', 'w1', 'ghost']; s.days[start].marks.d1 = ['m']; C.rollover(s, at('2027-01-04', '09:00')); s.days['2027-01-04'].marks.w1 = ['m'];
+  assert.deepEqual(C.systemStats(s, g, '2027-01-04').list.map(x => [x.n, x.of]), [[1, 2], [1, 1]]); assert.equal(C.systemStats(s, g, '2027-01-04').pct, 75);
+  assert.deepEqual(C.validate(s).goals[0].system, g.system); C.removeItem(s, 'habit', 'd1'); assert.deepEqual(g.system, ['w1', 'ghost']);
+});
+
+test('حكمة اليوم: عربي وإنجليزي ومصدر، وكل حكمة تطلع مرة قبل الإعادة', () => {
+  for (const w of WISDOM) { assert.equal(w.length, 3); assert.match(w[0], /[\u0600-\u06ff]/); assert.match(w[1], /[a-z]/); assert.ok(w[2]); }
+  assert.equal(new Set(WISDOM.map((_, i) => wisdomOf(T.addDays(start, i)))).size, WISDOM.length); assert.ok(wisdomOf('2026-12-01'));
 });

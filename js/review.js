@@ -79,7 +79,7 @@ export function view() {
         mutate(s => { s.reviews[ws] = { a, at: Date.now(), stats: weekStats(s, ws, today) }; delete s.draft[ws]; });
         toast('انحفظت مراجعتك');
       }, 'primary wide')),
-    card('أهدافك', goals.length ? goals.sort((a, b) => behind(b, today) - behind(a, today)).map(g => goalRow(g)) : h('p', { class: 'empty' }, 'ما عندك أهداف شغّالة. تقدر تضيفها من «المزيد».')),
+    card('أهدافك', goals.length ? goals.sort((a, b) => behind(b, today) - behind(a, today)).map(g => goalRow(g)) : h('p', { class: 'empty' }, 'ما عندك أهداف شغّالة. تقدر تضيفها من صفحة الأهداف.')),
     card('الأرشيف', Object.keys(s.reviews).length ? Object.keys(s.reviews).sort().reverse().map(k => h('details', null, h('summary', null, range(k)),
       statsView(s.reviews[k].stats), QUESTIONS.map((q, i) => [h('h3', null, q), h('p', { class: 'answer' }, s.reviews[k].a[i] || '—')]))) : h('p', { class: 'empty' }, 'مراجعاتك المحفوظة بتجتمع هنا.')));
 }
