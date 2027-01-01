@@ -1,6 +1,7 @@
 // الإعدادات والعادات والأهداف وإعداد الجدول
 import { APP_NAME, VERSION } from './config.js';
 import { addGoal, addHabit, behind, bumpWeekly, editGoal, editHabit, FIELDS, goalProgress, isName, newState, parseImport, removeItem, renameLabel, reorder, STATUS, summary, systemStats, toggleHabit, uid } from './core.js';
+import { accountCard, signedIn } from './cloud.js';
 import { copySemester, TYPES } from './schedule.js';
 import { makeIcs, prefs } from './reminders.js';
 import { download, exportBackup, mutate, replaceState, store } from './store.js';
@@ -23,9 +24,10 @@ export function view() {
   const link = (p, sub) => h('button', { type: 'button', class: 'link-row', onclick: () => open(p) }, h('span', null, h('b', null, PAGES[p][0]), h('small', null, sub)), h('span', { 'aria-hidden': 'true' }, '‹'));
   const times = prayerTimes(calDate(Date.now()), set.offsets);
   const th = input('number', set.threshold, { min: 1, max: 100, inputmode: 'numeric', onchange: e => { const v = Math.round(num(e.target.value) ?? 0); if (v < 1 || v > 100) { e.target.value = set.threshold; return toast('اكتب رقم من 1 إلى 100'); } mutate(s => { s.settings.threshold = v; }); } });
-  const backup = card('النسخ الاحتياطي', h('p', null, 'آخر نسخة: ', h('b', null, set.lastBackup ? day(set.lastBackup) : 'ما فيه للحين')), h('p', { class: 'hint' }, 'بياناتك في هذا الجهاز بس. احفظ الملف في مكان خاص فيك.'),
+  const backup = card('النسخ الاحتياطي', h('p', null, 'آخر نسخة: ', h('b', null, set.lastBackup ? day(set.lastBackup) : 'ما فيه للحين')), h('p', { class: 'hint' }, (signedIn() ? 'حتى مع المزامنة، النسخة تحميك لو مسحت شي بالغلط.' : 'بياناتك في هذا الجهاز بس.') + ' احفظ الملف في مكان خاص فيك.'),
       h('div', { class: 'stack' }, btn('صدّر نسخة', exportBackup, 'primary'), btn('استورد نسخة', importFlow), btn('امسح كل شي', resetFlow, 'danger')));
   return h('div', { class: 'page' }, h('h1', null, 'المزيد'),
+    accountCard(),
     h('section', { class: 'card flush' }, link('habits', `${s.habits.filter(x => x.status === 'active').length} شغّالة`), h('button', { type: 'button', class: 'link-row', onclick: () => document.dispatchEvent(new CustomEvent('goto', { detail: 'focus' })) }, h('span', null, h('b', null, 'التركيز'), h('small', null, 'مؤقت المذاكرة ودقايقك')), h('span', { 'aria-hidden': 'true' }, '‹')), link('remind', 'تنبيهات من تقويم جوالك'), link('lists', 'محاور أهدافك ووسوم التركيز'), link('sched', 'الفصول، الإجازات، القوالب')),
     card('المظهر', chips('المظهر', [['dark', 'داكن'], ['light', 'فاتح']], set.theme, v => mutate(s => { s.settings.theme = v; }))),
     backup,
@@ -55,7 +57,7 @@ function importFlow() {
   f.click();
 }
 async function resetFlow() {
-  if (!await confirmSheet('تمسح كل بياناتك؟', 'عاداتك وأهدافك وجدولك ومراجعاتك كلها بتنمسح من هذا الجهاز. الأفضل تصدّر نسخة أول.', 'كمّل')) return;
+  if (!await confirmSheet('تمسح كل بياناتك؟', 'عاداتك وأهدافك وجدولك ومراجعاتك كلها بتنمسح من ' + (signedIn() ? 'حسابك وكل أجهزتك' : 'هذا الجهاز') + '. الأفضل تصدّر نسخة أول.', 'كمّل')) return;
   if (!await confirmSheet('آخر تأكيد', 'ما فيه تراجع بعد هذي الخطوة.', 'امسح نهائيًا')) return;
   store.locked = null; store.clearUndo(); replaceState(newState(Date.now())); toast('بدينا من جديد');
 }

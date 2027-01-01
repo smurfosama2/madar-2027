@@ -7,6 +7,7 @@ import * as S from '../js/schedule.js';
 import * as T from '../js/time.js';
 import * as cfg from '../js/config.js';
 import { WISDOM, wisdomOf } from '../js/wisdom.js';
+import { merge3 } from '../js/merge.js';
 import { makeIcs } from '../js/reminders.js';
 
 const at = (d, hm) => T.instant(d, T.parseHM(hm));
@@ -255,9 +256,10 @@ test('الحذف وتغيير الأسماء: الروابط تنفك والأي
   C.removeItem(s, 'goal', g.id); assert.equal(s.goals.length, 0); assert.equal(C.isName('constructor'), false); C.parseImport(C.exportText(s, 1));
 });
 
-test('الكود ما يرسل شي: ما فيه أي واجهة شبكة إلا كاش عامل الخدمة', () => {
-  for (const f of readdirSync(new URL('js', root))) assert.ok(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeer|document\.cookie|\bimport\s*\(/.test(read('js/' + f)), f);
-  assert.equal(read('sw.js').match(/fetch\(/g).length, 1); assert.match(read('index.html'), /connect-src 'none'/);
+test('الشبكة: ما يتصل إلا cloud.js، وبعناوين Firebase الثلاثة بس', () => {
+  for (const f of readdirSync(new URL('js', root))) if (f !== 'cloud.js') assert.ok(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeer|document\.cookie|\bimport\s*\(/.test(read('js/' + f)), f);
+  assert.equal(read('sw.js').match(/fetch\(/g).length, 1); const hosts = ['https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://firestore.googleapis.com'];
+  assert.equal(read('index.html').match(/connect-src ([^;]+);/)[1], hosts.join(' ')); assert.equal(read('js/cloud.js').match(/\bfetch\(/g).length, 1); assert.deepEqual(new Set(read('js/cloud.js').match(/https:\/\/[\w.]+/g)), new Set(hosts));
 });
 
 test('الترحيل بين النسخ يحافظ على البيانات، ويرفض الأحدث', () => {
@@ -271,7 +273,7 @@ test('الملفات الثابتة: الاسم والنسخة والكاش وا
   assert.ok(sw.includes(`const VERSION = '${cfg.VERSION}'`)); assert.ok(sw.includes("PREFIX = 'madar2027-'"));
   for (const k of [cfg.KEY, cfg.CORRUPT_KEY, cfg.PRE_MIGRATE_KEY]) assert.ok(k.startsWith('madar2027'));
   for (const dir of ['js', 'css', 'fonts', 'icons']) for (const f of readdirSync(new URL(dir, root))) if (!f.endsWith('.txt')) assert.ok(sw.includes(`'${dir}/${f}'`), `${f} مو في كاش sw.js`);
-  for (const f of readdirSync(new URL('js', root))) assert.ok(!/innerHTML|insertAdjacentHTML|https?:\/\/(?!www\.w3\.org)/.test(read('js/' + f)), f);
+  for (const f of readdirSync(new URL('js', root))) assert.ok(!(f === 'cloud.js' ? /innerHTML|insertAdjacentHTML/ : /innerHTML|insertAdjacentHTML|https?:\/\/(?!www\.w3\.org)/).test(read('js/' + f)), f);
 });
 
 test('المحاسبة: السبب ينحفظ مع اليوم، ويختفي لو سويتها، وينعد في الأسبوع', () => {
@@ -309,4 +311,18 @@ test('النظام: اليومي بآخر 7 أيام والأسبوعي بالأ
 test('حكمة اليوم: عربي وإنجليزي ومصدر، وكل حكمة تطلع مرة قبل الإعادة', () => {
   for (const w of WISDOM) { assert.equal(w.length, 3); assert.match(w[0], /[\u0600-\u06ff]/); assert.match(w[1], /[a-z]/); assert.ok(w[2]); }
   assert.equal(new Set(WISDOM.map((_, i) => wisdomOf(T.addDays(start, i)))).size, WISDOM.length); assert.ok(wisdomOf('2026-12-01'));
+});
+
+test('الدمج: تعديلات الجهازين تبقى، والحذف ينفذ، ونفس الحقل ياخذ الأحدث', () => {
+  const base = fresh(), m = JSON.parse(JSON.stringify(base)), t = JSON.parse(JSON.stringify(base)), now = at(start, '10:00');
+  C.addHabit(m, { title: 'من الجوال', min: '', kind: 'daily', target: 1, max: 0 }, now); C.addHabit(t, { title: 'من الآيباد', min: '', kind: 'daily', target: 1, max: 0 }, now);
+  C.toggleHabit(m.days[start], 'd1'); C.toggleHabit(t.days[start], 'd2'); C.removeItem(t, 'habit', 'w1'); m.settings.theme = 'light'; t.settings.threshold = 50; m.habits[0].title = 'أ'; t.habits[0].title = 'ب';
+  m.draft[start] = ['واحد', '', 'واحد']; add(m, { title: 'موعد', timing: { start: 600 } }); add(t, { title: 'محاضرة', timing: { start: 660 } });
+  for (const mine of [true, false]) {
+    const r = C.validate(merge3(base, m, t, mine)), names = r.habits.map(x => x.title);
+    assert.ok(names.includes('من الجوال') && names.includes('من الآيباد') && !r.habits.some(x => x.id === 'w1')); assert.equal(names.includes('أ'), mine);
+    assert.deepEqual([r.days[start].marks.d1, r.days[start].marks.d2, r.settings.theme, r.settings.threshold, r.draft[start], r.schedule.series.length], [['m'], ['m'], 'light', 50, ['واحد', '', 'واحد'], 2]);
+  }
+  assert.deepEqual(merge3({ w: ['m'] }, { w: ['m', 'm'] }, { w: ['m', 'k'] }, true).w.sort(), ['k', 'm', 'm']);
+  assert.deepEqual(merge3({ timing: { start: 1 } }, { timing: { prayer: 'asr', offset: 5 } }, { timing: { start: 2 } }, true).timing, { prayer: 'asr', offset: 5 });
 });

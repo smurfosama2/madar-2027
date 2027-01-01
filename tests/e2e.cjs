@@ -10,7 +10,7 @@ const server = http.createServer((q, r) => {
   let f = u.startsWith(BASE) && path.join(ROOT, u.slice(BASE.length) || 'index.html');
   if (!f || !f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   let body = fs.readFileSync(f);
-  if (bump && q.headers['x-bump'] !== '0' && /(sw|config)\.js$/.test(f)) body = String(body).replace("VERSION = '1.3.0'", `VERSION = '${bump}'`);
+  if (bump && q.headers['x-bump'] !== '0' && /(sw|config)\.js$/.test(f)) body = String(body).replace("VERSION = '1.4.0'", `VERSION = '${bump}'`);
   r.writeHead(200, { 'content-type': MIME[f.split('.').pop()] || 'text/plain', 'cache-control': 'max-age=600' }); r.end(body);
 });
 const results = [];
@@ -47,7 +47,7 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
     const from = log.length; await q.evaluate(() => navigator.serviceWorker.ready); await q.reload(); await q.waitForSelector('.setup');
     await q.getByLabel('عادة من عندك').fill(secret); await b(q, 'ابدأ').click(); await tab(q, 'المزيد'); await q.locator('.link-row', { hasText: 'المحاور' }).click(); await q.getByLabel('المحاور: اسم جديد').fill(secret + 'م'); await b(q, 'أضف إلى المحاور').click(); await tab(q, 'اليوم'); await q.locator('.habit').click();
     await q.getByLabel('مهمة جديدة').fill(secret); await q.keyboard.press('Enter'); await b(q, 'أضف أول أولوية').click(); await q.getByLabel('إيش أهم شي اليوم؟').fill(secret); await b(q, 'احفظ').click(); await sheetGone(q);
-    await tab(q, 'المحاسبة'); await q.locator('details.card summary').click(); await q.locator('textarea').first().fill(secret); await b(q, 'احفظ المراجعة').click(); await tab(q, 'المزيد'); await Promise.all([q.waitForEvent('download'), b(q, 'صدّر نسخة').click()]); await q.reload(); await q.waitForSelector('.habit'); await q.waitForTimeout(500);
+    await tab(q, 'المحاسبة'); await q.locator('details.card').evaluate(d => { d.open = true; }); await q.locator('textarea').first().fill(secret); await b(q, 'احفظ المراجعة').click(); await tab(q, 'المزيد'); await Promise.all([q.waitForEvent('download'), b(q, 'صدّر نسخة').click()]); await q.reload(); await q.waitForSelector('.habit'); await q.waitForTimeout(500);
     assert.ok(JSON.stringify(await S(q)).split(secret).length > 5); assert.ok(seen.length > 5);
     const raw = [secret, encodeURIComponent(secret), 'SECRET-77'];
     for (const r of seen) { assert.equal(r[0], 'GET'); assert.ok(r[1].startsWith(url) || r[1].startsWith('blob:' + new URL(url).origin), r[1]); assert.equal(r[2], null); assert.ok(!raw.some(x => r.join(' ').includes(x))); }
@@ -61,10 +61,49 @@ const step = async (name, f) => { try { await f(); results.push(1); console.log(
     const c = await ctx.newCDPSession(q); assert.deepEqual((await c.send('Page.getInstallabilityErrors')).installabilityErrors.filter(e => e.errorId !== 'in-incognito'), []);
     await q.getByLabel('عادة من عندك').fill('عادة تجريبية'); await b(q, 'ابدأ').click(); await q.locator('.habit').first().click(); const before = await S(q);
     await ctx.setOffline(true); await q.reload(); await q.waitForSelector('.habit'); assert.ok(await q.evaluate(() => document.fonts.load('16px Readex', 'س').then(f => f.length > 0))); assert.deepEqual(await S(q), before); await ctx.setOffline(false);
-    bump = '1.3.1'; await q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await q.getByText('يوجد تحديث').waitFor(); assert.match(await q.evaluate(() => caches.keys().then(k => k.join())), /madar2027-1\.3\.0/);
+    bump = '1.4.1'; await q.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await q.getByText('يوجد تحديث').waitFor(); assert.match(await q.evaluate(() => caches.keys().then(k => k.join())), /madar2027-1\.4\.0/);
     if (shots) await q.screenshot({ path: path.join(shots, '17-update.png') });
-    await Promise.all([q.waitForEvent('load'), b(q, 'حدّث الحين').click()]); await q.waitForSelector('.habit'); await tab(q, 'المزيد'); assert.match(await q.locator('main').innerText(), /نسخة 1\.3\.1/);
-    assert.deepEqual(await S(q), before); assert.deepEqual((await q.evaluate(() => caches.keys())).sort(), ['madar2027-1.3.1', 'other-app-v1']); await ctx.close();
+    await Promise.all([q.waitForEvent('load'), b(q, 'حدّث الحين').click()]); await q.waitForSelector('.habit'); await tab(q, 'المزيد'); assert.match(await q.locator('main').innerText(), /نسخة 1\.4\.1/);
+    assert.deepEqual(await S(q), before); assert.deepEqual((await q.evaluate(() => caches.keys())).sort(), ['madar2027-1.4.1', 'other-app-v1']); await ctx.close();
+  }),
+  step('حساب ومزامنة بين جهازين: رفع، سحب، دمج بدون نت، خروج يمسح الجهاز، وحذف الحساب', async () => {
+    // بديل محلي لـ Firebase بنفس المسارات وشروط الكتابة
+    const users = {}, docs = {}, calls = []; let v = 0, revoked = false;
+    const fake = async ctx => ctx.route(/googleapis\.com/, async r => {
+      const q = r.request(), u = new URL(q.url()), m = q.method(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+      const send = (status, body) => r.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) }), bad = (c, message, status) => send(c, { error: { code: c, message, status } });
+      if (m === 'OPTIONS') return r.fulfill({ status: 204, headers: cors }); calls.push(m + ' ' + u.host + u.pathname);
+      const tok = x => ({ idToken: 'id-' + x, refreshToken: 'rf-' + x, expiresIn: '3600', localId: x, email: Object.keys(users).find(k => users[k].uid === x) });
+      if (u.host.startsWith('identity')) {
+        const o = q.postDataJSON(), act = u.pathname.split(':')[1];
+        if (act === 'signUp') { if (users[o.email]) return bad(400, 'EMAIL_EXISTS'); users[o.email] = { uid: 'u' + ++v, pw: o.password }; return send(200, tok(users[o.email].uid)); }
+        if (act === 'signInWithPassword') { const x = users[o.email]; return x?.pw === o.password ? (revoked = false, send(200, tok(x.uid))) : bad(400, 'INVALID_LOGIN_CREDENTIALS'); }
+        if (act === 'delete') { for (const k in users) if ('id-' + users[k].uid === o.idToken) delete users[k]; return send(200, {}); }
+        return send(200, { email: o.email });
+      }
+      if (u.host.startsWith('securetoken')) { const x = new URLSearchParams(q.postData()).get('refresh_token').slice(3); return revoked ? bad(400, 'TOKEN_EXPIRED') : send(200, { id_token: 'id-' + x, refresh_token: 'rf-' + x, expires_in: '3600', user_id: x }); }
+      const uid = u.pathname.split('/').pop(), cur = docs[uid]; if (q.headers().authorization !== 'Bearer id-' + uid) return bad(403, 'Missing or insufficient permissions.', 'PERMISSION_DENIED');
+      if (m === 'GET') return cur ? send(200, cur) : bad(404, 'Document not found.', 'NOT_FOUND');
+      if (m === 'DELETE') { delete docs[uid]; return send(200, {}); }
+      const want = u.searchParams.get('currentDocument.updateTime'); if (want ? cur?.updateTime !== want : cur) return want ? bad(400, 'the stored version does not match', 'FAILED_PRECONDITION') : bad(409, 'Document already exists', 'ALREADY_EXISTS');
+      docs[uid] = { ...q.postDataJSON(), updateTime: 't' + ++v }; return send(200, docs[uid]);
+    });
+    const ready = async q => { await fake(q.context()); q.setDefaultTimeout(6000); return q; }, A = await ready(await open(null)), B = await ready(await open(null));
+    const login = async (q, how, pw) => { await q.getByLabel('الإيميل').fill('a@example.com'); await q.getByLabel('كلمة السر').fill(pw); await b(q, how === 'new' ? 'أنشئ الحساب' : 'دخول').last().click(); };
+    const meta = q => q.evaluate(() => JSON.parse(localStorage.getItem('madar2027:cloud'))), clean = q => q.waitForFunction(() => JSON.parse(localStorage.getItem('madar2027:cloud'))?.dirty === false), pull = q => q.evaluate(() => dispatchEvent(new Event('online')));
+    const task = async (q, t) => { await tab(q, 'اليوم'); await q.getByLabel('مهمة جديدة').fill(t); await q.keyboard.press('Enter'); await q.evaluate(() => document.activeElement.blur()); }, has = (q, t) => q.waitForFunction(t => localStorage.getItem('madar2027:data').includes(t), t);
+    await A.getByLabel('عادة من عندك').fill('عادة أ'); await b(A, 'ابدأ').click(); assert.equal(calls.length, 0, 'بدون حساب ما يطلع طلب');
+    await tab(A, 'المزيد'); await b(A, 'سجّل أو ادخل').click(); await login(A, 'new', '123'); assert.match(await A.locator('dialog .error').innerText(), /8 خانات/); await shot(A, '27-login'); await login(A, 'new', 'correct-horse'); await sheetGone(A); await clean(A); await A.getByText('كل شي متزامن.').waitFor(); await shot(A, '28-account');
+    assert.ok(!JSON.stringify(docs).includes('correct-horse') && !JSON.stringify(await meta(A)).includes('correct-horse'));
+    await b(B, 'عندك حساب؟ سجّل دخول').click(); await b(B, 'دخول').first().click(); await login(B, 'in', 'wrong-pass'); await B.getByText('الإيميل أو كلمة السر غلط.').waitFor(); await login(B, 'in', 'correct-horse'); await sheetGone(B); await has(B, 'عادة أ'); await B.locator('.habit').waitFor(); assert.equal((await meta(B)).dirty, false);
+    await task(B, 'من ب'); await clean(B); await pull(A); await has(A, 'من ب');
+    await A.context().setOffline(true); await A.context().unroute(/googleapis\.com/); await task(A, 'أوفلاين أ'); await A.locator('.habit').click(); await task(B, 'متصل ب'); await clean(B); await A.waitForTimeout(1800); assert.equal((await meta(A)).dirty, true);
+    await A.context().setOffline(false); await fake(A.context()); await pull(A); await has(A, 'متصل ب'); await clean(A); await pull(B); await has(B, 'أوفلاين أ'); const sa = await S(A), sb = await S(B); assert.deepEqual(sa.tasks.map(t => t.text).sort(), ['أوفلاين أ', 'متصل ب', 'من ب'].sort()); assert.deepEqual(sb.tasks.map(t => t.text).sort(), sa.tasks.map(t => t.text).sort()); assert.deepEqual(sb.days, sa.days);
+    revoked = true; await B.reload(); await B.getByText('المزامنة وقفت').waitFor(); await task(B, 'بعد الانقطاع'); await b(B, 'سجّل دخول').first().click(); await login(B, 'in', 'correct-horse'); await sheetGone(B); await clean(B); await pull(A); await has(A, 'بعد الانقطاع');
+    await tab(B, 'المزيد'); await b(B, 'سجّل خروج').click(); await b(B, 'سجّل خروج').last().click(); await B.waitForFunction(() => !localStorage.getItem('madar2027:cloud')); await tab(B, 'اليوم'); await B.locator('.setup').waitFor(); assert.ok(!(await B.evaluate(() => JSON.stringify(localStorage))).includes('من ب')); await pull(A); await A.waitForTimeout(300); assert.equal((await S(A)).tasks.length, 4);
+    await B.getByLabel('عادة من عندك').fill('عادة ثانية'); await b(B, 'ابدأ').click(); await tab(B, 'المزيد'); await b(B, 'سجّل أو ادخل').click(); await b(B, 'دخول').first().click(); await login(B, 'in', 'correct-horse'); await b(B, 'بيانات الحساب').click(); await sheetGone(B); await has(B, 'من ب'); assert.equal((await S(B)).habits.length, 1); assert.ok((await B.evaluate(() => localStorage.getItem('madar2027:other'))).includes('عادة ثانية'));
+    await tab(A, 'المزيد'); await b(A, 'احذف الحساب').click(); await A.getByLabel('كلمة السر').fill('correct-horse'); await b(A, 'احذف الحساب').last().click(); await sheetGone(A); assert.deepEqual([docs, users], [{}, {}]); assert.equal((await S(A)).tasks.length, 4);
+    errors.splice(0, errors.length, ...errors.filter(e => !/Failed to load resource|googleapis/.test(e))); await A.context().close(); await B.context().close();
   }),
   ];
   let p = await open('2027-01-04T10:07:00'); // الاثنين

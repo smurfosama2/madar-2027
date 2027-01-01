@@ -6,6 +6,7 @@ import * as today from './today.js';
 import * as planner from './planner.js';
 import * as focus from './focus.js';
 import * as review from './review.js';
+import * as cloud from './cloud.js';
 import * as manage from './manage.js';
 
 const TABS = { today: ['اليوم', today.view], calendar: ['التقويم', planner.view], goals: ['الأهداف', manage.goalsView], review: ['المحاسبة', review.view], settings: ['المزيد', manage.view] };
@@ -39,6 +40,7 @@ function drawBanners() {
     update && h('div', { class: 'banner info', role: 'status' }, h('span', null, 'يوجد تحديث'), btn('حدّث الحين', () => { save(); update.postMessage('update'); }, 'primary')),
     store.locked && h('div', { class: 'banner bad', role: 'alert' }, h('span', null, store.locked + ' — التعديلات الحين ما تنحفظ.'), btn('صدّر البيانات', exportBackup)),
     store.saveFailed && h('div', { class: 'banner bad', role: 'alert' }, h('span', null, 'ما قدرنا نحفظ آخر تعديل، يمكن المساحة ممتلئة. صدّر نسخة الحين عشان ما يضيع شي.'), btn('صدّر نسخة', exportBackup), btn('جرّب مرة ثانية', () => { save(); render(); })),
+    cloud.needsLogin() && h('div', { class: 'banner info', role: 'status' }, h('span', null, 'المزامنة وقفت. سجّل دخولك مرة ثانية.'), btn('سجّل دخول', cloud.loginSheet, 'primary')),
     store.notice && h('div', { class: 'banner bad', role: 'alert' }, h('span', null, store.notice), btn('تمام', () => { store.notice = null; drawBanners(); })),
   ].filter(Boolean));
 }
@@ -58,6 +60,7 @@ store.render = render;
 render();
 tick();
 setInterval(tick, 1000);
+cloud.start();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
 if ('serviceWorker' in navigator) {

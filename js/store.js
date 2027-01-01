@@ -3,7 +3,7 @@ import { CORRUPT_KEY, KEY, PRE_MIGRATE_KEY, SCHEMA } from './config.js';
 import { exportText, migrate, newState, rollover } from './core.js';
 import { appDay } from './time.js';
 
-export const store = { s: null, today: null, saveFailed: false, locked: null, notice: null, render: () => {}, toast: () => {}, clearUndo: () => {} };
+export const store = { s: null, today: null, saveFailed: false, locked: null, notice: null, render: () => {}, toast: () => {}, clearUndo: () => {}, changed: () => {} };
 
 function load(raw) {
   if (raw === null) return newState(Date.now());
@@ -40,14 +40,14 @@ export function mutate(fn, undoMsg) {
   const prev = undoMsg && JSON.stringify(store.s);
   store.clearUndo();
   rollover(store.s, Date.now());
-  const r = fn(store.s);
+  const before = JSON.stringify(store.s), r = fn(store.s), touched = JSON.stringify(store.s) !== before; // تعبئة اليوم الجديد مو تعديل من المستخدم
   store.today = rollover(store.s, Date.now());
-  save(); store.render();
+  save(); if (touched) store.changed(); store.render();
   if (undoMsg) store.toast(typeof undoMsg === 'function' ? undoMsg(r) : undoMsg, () => replaceState(JSON.parse(prev)));
   return r;
 }
 export function replaceState(s) {
-  store.s = s; store.today = rollover(s, Date.now()); save(); store.render();
+  store.s = s; store.today = rollover(s, Date.now()); save(); store.changed(); store.render();
 }
 
 export const rawData = () => { try { return localStorage.getItem(KEY); } catch { return null; } };

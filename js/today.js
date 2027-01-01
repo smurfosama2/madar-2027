@@ -4,6 +4,7 @@ import { exportBackup, mutate, store } from './store.js';
 import { addDays, calDate, fmtDay, fmtDur, fmtGreg, fmtHijri, fmtShort, fmtTime, minuteOf, parseHM, prayerTimes, PRAYERS, weekday, weekStart } from './time.js';
 import { btn, card, field, h, icon, iconBtn, input, select, sheet, svg } from './ui.js';
 import { wisdomOf } from './wisdom.js';
+import { loginSheet, signedIn } from './cloud.js';
 import * as planner from './planner.js';
 import { addPicked, habitPicker, pickHabits } from './manage.js';
 
@@ -117,7 +118,8 @@ function setup() {
     typed = null;
     mutate(s => { s.welcomed = true; if (save) { addPicked(s, sel); s.pillars.push(...[...pillars].filter(p => !s.pillars.includes(p))); } });
   };
-  return h('div', { class: 'page setup' }, h('h1', null, 'يا هلا فيك'), h('p', null, 'اضغط على العادات اللي تبغاها. الأفضل تبدأ بـ 3 إلى 5، وتقدر تغيّرها أي وقت. اختياراتك تبقى في جهازك بس.'),
+  return h('div', { class: 'page setup' }, h('h1', null, 'يا هلا فيك'), h('p', null, 'اضغط على العادات اللي تبغاها. الأفضل تبدأ بـ 3 إلى 5، وتقدر تغيّرها أي وقت. اختياراتك تبقى في جهازك بس، إلا لو سجّلت حساب.'),
+    !signedIn() && btn('عندك حساب؟ سجّل دخول', loginSheet, 'wide'),
     card('عاداتك', box),
     card('محاور حياتك (اختياري)', h('p', { class: 'hint' }, 'مجالات ترتّب تحتها أهدافك بعدين.'), h('div', { class: 'chips' }, PILLARS.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pillars.has(p)), onclick: e => { if (!pillars.delete(p)) pillars.add(p); e.currentTarget.setAttribute('aria-pressed', String(pillars.has(p))); } }, p)))),
     h('div', { class: 'setup-go' }, btn('ابدأ', () => done(true), 'primary'), btn('تخطّي', () => done(false))));
